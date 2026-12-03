@@ -106,15 +106,15 @@ private:
     Class_Vofa_UART Debug_Vofa_UART9;
 
     Class_Motor_DM_Normal *Debug_DM_Motor[Swerve_Wheel_Number] = {
-        &DM_Chassis_LF,
-        &DM_Chassis_RF,
+        &DM_Chassis_F,
         &DM_Chassis_LB,
+        &DM_Chassis_RB,
     };
 
     Class_Motor_VESC *Debug_VESC_Motor[Swerve_Wheel_Number] = {
-        &VESC_Chassis_LF,
-        &VESC_Chassis_RF,
+        &VESC_Chassis_F,
         &VESC_Chassis_LB,
+        &VESC_Chassis_RB,
     };
 
     // 内部变量: 波形快照与暂存命令

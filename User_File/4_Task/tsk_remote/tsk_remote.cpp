@@ -6,7 +6,7 @@
  *
  * @note 遥控任务：接收NRF报文、换算摇杆速度并选择MANUAL/AUTOMATIC/DEBUG。
  * @note Task_Init调用Remote_Init，前台每10ms更新Remote_Chassis_Command。
- * @note F2平移四挡4/8/12/16m/s，F1独立旋转挡位；DEBUG只使用右摇杆Y。
+ * @note F2平移四挡2/4/6/7.5m/s，F1独立旋转挡位；DEBUG只使用右摇杆Y。
  * @note 通道范围和死区见Struct_Remote_Parameter，报文布局见pro_sbus。
  */
 
@@ -28,30 +28,15 @@ Struct_Remote_Chassis_Command Remote_Chassis_Command;
 /* Function prototypes -------------------------------------------------------*/
 
 /**
- * @brief 将遥控通道值换算为底盘速度
- *
- * @param Channel 遥控通道值, 200~1800
- * @return float 单轴底盘目标速度, m/s; 未满推按偏量线性输出
- * @note 遥控端F2已经把四挡满推偏量设为200/400/600/800, 此处不得再次乘挡位
+ * @brief 将平移通道换算为带符号的摇杆偏量，范围 -1 到 1
+ * @note 遥控端已按挡位缩放幅度，R2 根据两轴偏量计算方向和合速度。
  */
-float Class_Remote_Control::Channel_To_Speed(uint16_t Channel)
+float Class_Remote_Control::Channel_To_Deflection(uint16_t Channel)
 {
-    if (Channel < Parameter.Channel_Min)
-    {
-        Channel = Parameter.Channel_Min;
-    }
-    else if (Channel > Parameter.Channel_Max)
-    {
-        Channel = Parameter.Channel_Max;
-    }
-
-    float speed = (static_cast<float>(Channel) - Parameter.Channel_Middle) * Parameter.Translation_Speed_Max / (Parameter.Channel_Max - Parameter.Channel_Middle);
-    if (fabsf(speed) < Parameter.Speed_Dead_Zone)
-    {
-        speed = 0.0f;
-    }
-
-    return speed;
+    const int value = static_cast<int>(Channel) - Parameter.Channel_Middle;
+    if (value >= -Parameter.Translation_Dead_Zone && value <= Parameter.Translation_Dead_Zone) { return 0.0f; }
+    const float span = Parameter.Channel_Max - Parameter.Channel_Middle;
+    return fmaxf(-1.0f, fminf(1.0f, value / span));
 }
 
 /**
@@ -100,26 +85,19 @@ void Class_Remote_Control::Update_Chassis_Command()
         return;
     }
 
-    Remote_Chassis_Command.Speed_Y = Channel_To_Speed(SBUS_Receive.SBUS_Data.Channel[0]);
-    if (Remote_Chassis_Command.Control_Source == Remote_Control_Source_DEBUG_U8)
-    {
-        // DEBUG沿用正常Y轴换算及F2挡位, 其余摇杆不影响U8单独测试。
-        Remote_Chassis_Command.Speed_X = 0.0f;
-        Remote_Chassis_Command.Speed_W = 0.0f;
-        return;
-    }
-    Remote_Chassis_Command.Speed_X = Channel_To_Speed(SBUS_Receive.SBUS_Data.Channel[1]);
-    // 遥控端保持原方形通道范围; 合速度取较大轴幅值, 方向仍按原X/Y比例。
-    // 该映射不需要识别挡位: 四挡最大轴幅值自然对应4/8/12/16m/s。
-    // 45°时等效两轴除√2, 其他角度连续同比缩放; 同一方向半幅输入得到半速。
-    float speed = hypotf(Remote_Chassis_Command.Speed_X, Remote_Chassis_Command.Speed_Y);
-    if (speed > 0.0f)
-    {
-        float ratio = fmaxf(fabsf(Remote_Chassis_Command.Speed_X), fabsf(Remote_Chassis_Command.Speed_Y)) / speed;
-        Remote_Chassis_Command.Speed_X *= ratio;
-        Remote_Chassis_Command.Speed_Y *= ratio;
-    }
-    Remote_Chassis_Command.Speed_W = Channel_To_Angular_Speed(SBUS_Receive.SBUS_Data.Channel[3]);
+    const bool debug_u8 = Remote_Chassis_Command.Control_Source == Remote_Control_Source_DEBUG_U8;
+    const float x = debug_u8 ? 0.0f : Channel_To_Deflection(SBUS_Receive.SBUS_Data.Channel[1]);
+    const float y = Channel_To_Deflection(SBUS_Receive.SBUS_Data.Channel[0]);
+    // 四挡满杆偏量分别为 1/4、1/2、3/4、1。对合速度插值，斜推时保留原方向。
+    const float level = 4.0f * fmaxf(fabsf(x), fabsf(y));
+    const int index = level >= 4.0f ? 3 : static_cast<int>(level);
+    const float *speed = Parameter.Translation_Speed;
+    const float magnitude = speed[index] + (level - index) * (speed[index + 1] - speed[index]);
+    const float length = hypotf(x, y);
+    const float scale = length > 0.0f ? magnitude / length : 0.0f;
+    Remote_Chassis_Command.Speed_X = x * scale;
+    Remote_Chassis_Command.Speed_Y = y * scale;
+    Remote_Chassis_Command.Speed_W = debug_u8 ? 0.0f : Channel_To_Angular_Speed(SBUS_Receive.SBUS_Data.Channel[3]);
 }
 
 /**

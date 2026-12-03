@@ -6,7 +6,7 @@
  *
  * @note 遥控任务：接收NRF报文、换算摇杆速度并选择MANUAL/AUTOMATIC/DEBUG。
  * @note Task_Init调用Remote_Init，前台每10ms更新Remote_Chassis_Command。
- * @note F2平移四挡4/8/12/16m/s，F1独立旋转挡位；DEBUG只使用右摇杆Y。
+ * @note F2平移四挡2/4/6/7.5m/s，F1独立旋转挡位；DEBUG只使用右摇杆Y。
  * @note 通道范围和死区见Struct_Remote_Parameter，报文布局见pro_sbus。
  */
 
@@ -67,9 +67,9 @@ struct Struct_Remote_Parameter
     uint16_t Channel_Min = 200U;              // 通道下限
     uint16_t Channel_Middle = 1000U;          // 通道中值
     uint16_t Channel_Max = 1800U;             // 通道上限
-    float Translation_Speed_Max = 16.0f;      // 极速档合平移命令上限, m/s; F2四挡为4/8/12/16
-    float Angular_Speed_Max = Translation_Speed_Max / SWERVE_CHASSIS_RADIUS_M; // F1独立换挡, 角速度上限rad/s=同级轮周速度/暂定中心半径
-    float Speed_Dead_Zone = 0.05f;            // 平移死区, m/s
+    float Translation_Speed[5] = {0.0f, 2.0f, 4.0f, 6.0f, 7.5f}; // 中位及 F2 四挡满杆合速度，m/s
+    float Angular_Speed_Max = 16.0f / SWERVE_CHASSIS_RADIUS_M;    // F1 独立旋转，满量程 rad/s
+    uint16_t Translation_Dead_Zone = 2U;                         // 平移轴中位死区，通道计数
     float Angular_Speed_Dead_Zone = 0.12f;    // 旋转死区, rad/s
 };
 
@@ -91,7 +91,7 @@ public:
 private:
     // 内部函数: 通道换算与控制来源选择
 
-    float Channel_To_Speed(uint16_t Channel);
+    float Channel_To_Deflection(uint16_t Channel);
     float Channel_To_Angular_Speed(uint16_t Channel);
     void Update_Chassis_Command();
 

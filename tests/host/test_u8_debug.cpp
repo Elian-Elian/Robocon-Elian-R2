@@ -8,6 +8,7 @@
 #include "fdcan.h"
 
 FDCAN_HandleTypeDef hfdcan1{FDCAN1};
+FDCAN_HandleTypeDef hfdcan2{FDCAN2};
 FDCAN_HandleTypeDef hfdcan3{FDCAN3};
 int fake_sequence = 0;
 Struct_Remote_Chassis_Command Remote_Chassis_Command{};
@@ -16,8 +17,8 @@ namespace
 {
 constexpr float RPM_TO_RAD_S = 0.10471975511965977f;
 constexpr uint8_t Expected_Mask = TEST_EXPECTED_U8_MASK;
-Class_Motor_VESC *const Motors[] = {&VESC_Chassis_LF, &VESC_Chassis_RF, &VESC_Chassis_LB};
-Class_Motor_DM_Normal *const Steers[] = {&DM_Chassis_LF, &DM_Chassis_RF, &DM_Chassis_LB, &DM_Chassis_RB};
+Class_Motor_VESC *const Motors[] = {&VESC_Chassis_F, &VESC_Chassis_LB, &VESC_Chassis_RB};
+Class_Motor_DM_Normal *const Steers[] = {&DM_Chassis_F, &DM_Chassis_LB, &DM_Chassis_RB};
 bool Fresh_Feedback = true;
 
 void Near(float actual, float expected) { assert(std::fabs(actual - expected) < 0.002f); }
@@ -67,7 +68,7 @@ void Test_ID_Selection_And_No_DM_Homing()
 {
     Reset();
     for (auto *motor : Steers) { motor->Get_Fake_State().motor_enable = true; }
-    VESC_Chassis_LF.Set_Motor_Enable(true); VESC_Chassis_LF.Set_Control_Omega(10.0f);
+    VESC_Chassis_F.Set_Motor_Enable(true); VESC_Chassis_F.Set_Control_Omega(10.0f);
     Cycle(4.0f);
     Only_Selected(VESC_ACCEL_RPM_PER_S * 0.01f * RPM_TO_RAD_S);
     for (auto *motor : Steers) { assert(motor->Get_Fake_State().exit_count == 1); }
@@ -220,7 +221,7 @@ void Test_Optional_Brake_Is_Low_Speed_Only()
     Struct_U8_Control_Parameter parameter;
     parameter.Low_Speed_Brake_Enable = true;
     U8_Control.Init(parameter);
-    auto &state = VESC_Chassis_LF.Get_Fake_State();
+    auto &state = VESC_Chassis_F.Get_Fake_State();
     U8_Control.Set_Speed(Swerve_Wheel_F, 20 * RPM_TO_RAD_S);
     state.now_omega = 150 * RPM_TO_RAD_S;
     for (int i = 0; i < 5; ++i) { ++state.status_1_update_count; U8_Control.Set_Speed(Swerve_Wheel_F, 0); }

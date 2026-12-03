@@ -11,6 +11,7 @@
 #include "fdcan.h"
 
 FDCAN_HandleTypeDef hfdcan1{FDCAN1};
+FDCAN_HandleTypeDef hfdcan2{FDCAN2};
 FDCAN_HandleTypeDef hfdcan3{FDCAN3};
 int fake_sequence = 0;
 Struct_Remote_Chassis_Command Remote_Chassis_Command{};
@@ -18,6 +19,7 @@ Struct_Remote_Chassis_Command Remote_Chassis_Command{};
 namespace
 {
 bool Keep_Drive_Feedback_Fresh = true;
+constexpr float Drawing_Wheel_Radius_M = 0.052f;
 constexpr float Accel_RPM_Step = VESC_ACCEL_RPM_PER_S * 0.01f;
 constexpr float Decel_RPM_Step = VESC_DECEL_RPM_PER_S * 0.01f;
 
@@ -30,7 +32,7 @@ void Run_Chassis_Cycle()
 {
     if (Keep_Drive_Feedback_Fresh)
     {
-        Class_Motor_VESC *motors[] = {&VESC_Chassis_LF, &VESC_Chassis_RF, &VESC_Chassis_LB};
+        Class_Motor_VESC *motors[] = {&VESC_Chassis_F, &VESC_Chassis_LB, &VESC_Chassis_RB};
         for (auto *motor : motors) { ++motor->Get_Fake_State().status_1_update_count; }
     }
     Chassis_Set_Command(Test_Manual_Command());
@@ -47,7 +49,7 @@ void Assert_Near(const float value, const float expected)
 
 float Get_LF_Drive_RPM()
 {
-    return VESC_Chassis_LF.Get_Fake_State().control_omega * 9.54929659f;
+    return VESC_Chassis_F.Get_Fake_State().control_omega * 9.54929659f;
 }
 
 void Assert_LF_Drive_RPM(const float expected)
@@ -63,18 +65,17 @@ void Assert_LF_Drive_RPM(const float expected)
 void Reset_Chassis()
 {
     fake_sequence = 0;
-    DM_Chassis_LF.Get_Fake_State() = {};
-    DM_Chassis_RF.Get_Fake_State() = {};
+    DM_Chassis_F.Get_Fake_State() = {};
     DM_Chassis_LB.Get_Fake_State() = {};
     DM_Chassis_RB.Get_Fake_State() = {};
-    VESC_Chassis_LF.Get_Fake_State() = {};
-    VESC_Chassis_RF.Get_Fake_State() = {};
+    VESC_Chassis_F.Get_Fake_State() = {};
     VESC_Chassis_LB.Get_Fake_State() = {};
+    VESC_Chassis_RB.Get_Fake_State() = {};
     Motor_Init();
     Keep_Drive_Feedback_Fresh = true;
-    VESC_Chassis_LF.Get_Fake_State().status_1_valid = true;
-    VESC_Chassis_RF.Get_Fake_State().status_1_valid = true;
+    VESC_Chassis_F.Get_Fake_State().status_1_valid = true;
     VESC_Chassis_LB.Get_Fake_State().status_1_valid = true;
+    VESC_Chassis_RB.Get_Fake_State().status_1_valid = true;
     Chassis_Init();
     Remote_Chassis_Command = {};
 }
@@ -91,7 +92,7 @@ void Set_Valid_Command(const float speed_x, const float speed_y, const float spe
 
 void Set_LF_Target_RPM(const float rpm)
 {
-    Set_Valid_Command(0.0f, rpm * 0.01047197551f, 0.0f); // 轮半径0.1m, 将机械rpm转换为m/s
+    Set_Valid_Command(0.0f, rpm * 0.10471975512f * Drawing_Wheel_Radius_M, 0.0f); // 按图纸轮半径将机械 rpm 换算为 m/s
 }
 
 void Run_Swerve_Cycles(const int cycles)
@@ -126,10 +127,10 @@ void Feed_DM(Class_Motor_DM_Normal &motor, const float angle, const float omega)
 
 void Feed_LF_DM(const float angle, const float omega)
 {
-    Feed_DM(DM_Chassis_LF, angle, omega);
+    Feed_DM(DM_Chassis_F, angle, omega);
     // 其余两组提供正常的零位反馈, 单独考察前中轮的回零和速度斜坡。
-    Feed_DM(DM_Chassis_RF, 0.0f, 0.0f);
     Feed_DM(DM_Chassis_LB, 0.0f, 0.0f);
+    Feed_DM(DM_Chassis_RB, 0.0f, 0.0f);
 }
 
 void Reach_LF_Homing_Ready()
@@ -147,13 +148,12 @@ void Reach_LF_Homing_Ready()
 
 void Assert_All_Targets_Zero()
 {
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_omega, 0.0f);
-    Assert_Near(DM_Chassis_RF.Get_Fake_State().control_omega, 0.0f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_omega, 0.0f);
     Assert_Near(DM_Chassis_LB.Get_Fake_State().control_omega, 0.0f);
     Assert_Near(DM_Chassis_RB.Get_Fake_State().control_omega, 0.0f);
-    Assert_Near(VESC_Chassis_LF.Get_Fake_State().control_omega, 0.0f);
-    Assert_Near(VESC_Chassis_RF.Get_Fake_State().control_omega, 0.0f);
+    Assert_Near(VESC_Chassis_F.Get_Fake_State().control_omega, 0.0f);
     Assert_Near(VESC_Chassis_LB.Get_Fake_State().control_omega, 0.0f);
+    Assert_Near(VESC_Chassis_RB.Get_Fake_State().control_omega, 0.0f);
 }
 
 
@@ -162,13 +162,12 @@ void Test_100ms_Callback_Checks_Three_Active_Swerve_Pairs()
     Reset_Chassis();
     Chassis_100ms_PeriodElapsedCallback();
 
-    assert(DM_Chassis_LF.Get_Fake_State().alive_count == 1);
-    assert(DM_Chassis_RF.Get_Fake_State().alive_count == 1);
+    assert(DM_Chassis_F.Get_Fake_State().alive_count == 1);
     assert(DM_Chassis_LB.Get_Fake_State().alive_count == 1);
-    assert(DM_Chassis_RB.Get_Fake_State().alive_count == 0);
-    assert(VESC_Chassis_LF.Get_Fake_State().alive_count == 1);
-    assert(VESC_Chassis_RF.Get_Fake_State().alive_count == 1);
+    assert(DM_Chassis_RB.Get_Fake_State().alive_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().alive_count == 1);
     assert(VESC_Chassis_LB.Get_Fake_State().alive_count == 1);
+    assert(VESC_Chassis_RB.Get_Fake_State().alive_count == 1);
 }
 
 
@@ -178,17 +177,15 @@ void Test_Swerve_Three_DM_And_VESC_Pairs_Are_Active()
     Set_Valid_Command(0.0f, 1.0f, 0.0f);
     Run_Chassis_Cycle();
 
-    assert(DM_Chassis_LF.Get_Fake_State().enter_count == 1);
-    assert(DM_Chassis_RF.Get_Fake_State().enter_count == 1);
+    assert(DM_Chassis_F.Get_Fake_State().enter_count == 1);
     assert(DM_Chassis_LB.Get_Fake_State().enter_count == 1);
-    assert(DM_Chassis_RB.Get_Fake_State().enter_count == 0);
-    assert(VESC_Chassis_LF.Get_Fake_State().motor_enable);
-    assert(VESC_Chassis_RF.Get_Fake_State().motor_enable);
+    assert(DM_Chassis_RB.Get_Fake_State().enter_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().motor_enable);
     assert(VESC_Chassis_LB.Get_Fake_State().motor_enable);
-    assert(DM_Chassis_LF.Get_Fake_State().send_count == 1);
-    assert(DM_Chassis_RF.Get_Fake_State().send_count == 1);
+    assert(VESC_Chassis_RB.Get_Fake_State().motor_enable);
+    assert(DM_Chassis_F.Get_Fake_State().send_count == 1);
     assert(DM_Chassis_LB.Get_Fake_State().send_count == 1);
-    assert(DM_Chassis_RB.Get_Fake_State().send_count == 0);
+    assert(DM_Chassis_RB.Get_Fake_State().send_count == 1);
 }
 
 void Test_Three_Wheel_Command_Uses_Confirmed_Radius_And_ID_Order()
@@ -197,44 +194,43 @@ void Test_Three_Wheel_Command_Uses_Confirmed_Radius_And_ID_Order()
     Reach_LF_Homing_Ready();
     Set_Valid_Command(0.0f, 1.0f, 0.0f);
     Run_Swerve_Cycles(20);
-    Assert_Near(VESC_Chassis_LF.Get_Fake_State().control_omega, 10.0f);
-    Assert_Near(VESC_Chassis_RF.Get_Fake_State().control_omega, 10.0f);
-    Assert_Near(VESC_Chassis_LB.Get_Fake_State().control_omega, 10.0f);
+    Assert_Near(VESC_Chassis_F.Get_Fake_State().control_omega, 1.0f / Drawing_Wheel_Radius_M);
+    Assert_Near(VESC_Chassis_LB.Get_Fake_State().control_omega, 1.0f / Drawing_Wheel_Radius_M);
+    Assert_Near(VESC_Chassis_RB.Get_Fake_State().control_omega, 1.0f / Drawing_Wheel_Radius_M);
 
-    DM_Chassis_LF.Get_Fake_State().now_total_angle = -1.57079633f;
-    DM_Chassis_RF.Get_Fake_State().now_total_angle = -0.52359878f;
-    DM_Chassis_LB.Get_Fake_State().now_total_angle = 0.52359878f;
+    DM_Chassis_F.Get_Fake_State().now_total_angle = -1.57079633f;
+    DM_Chassis_LB.Get_Fake_State().now_total_angle = -0.52359878f;
+    DM_Chassis_RB.Get_Fake_State().now_total_angle = 0.52359878f;
     Set_Valid_Command(0.0f, 0.0f, 2.0f);
     Run_Swerve_Cycles(40);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_angle, -1.57079633f);
-    Assert_Near(DM_Chassis_RF.Get_Fake_State().control_angle, -0.52359878f);
-    Assert_Near(DM_Chassis_LB.Get_Fake_State().control_angle, 0.52359878f);
-    // 边长0.45m对应外接圆半径0.259807621m; W=2rad/s、轮半径0.1m。
-    Assert_Near(VESC_Chassis_LF.Get_Fake_State().control_omega, 5.19615242f);
-    Assert_Near(VESC_Chassis_RF.Get_Fake_State().control_omega, -5.19615242f);
-    Assert_Near(VESC_Chassis_LB.Get_Fake_State().control_omega, 5.19615242f);
-    assert(DM_Chassis_LF.Get_Fake_State().init_tx_id == 1U);
-    assert(DM_Chassis_RF.Get_Fake_State().init_tx_id == 2U);
-    assert(DM_Chassis_LB.Get_Fake_State().init_tx_id == 3U);
-    assert(VESC_Chassis_LF.Get_Fake_State().vesc_id == 1U);
-    assert(VESC_Chassis_RF.Get_Fake_State().vesc_id == 2U);
-    assert(VESC_Chassis_LB.Get_Fake_State().vesc_id == 3U);
-    assert(DM_Chassis_RB.Get_Fake_State().send_count == 0);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_angle, -1.57079633f);
+    Assert_Near(DM_Chassis_LB.Get_Fake_State().control_angle, -0.52359878f);
+    Assert_Near(DM_Chassis_RB.Get_Fake_State().control_angle, 0.52359878f);
+    const float turning_omega = 2.0f * (0.350f / std::sqrt(3.0f)) / Drawing_Wheel_Radius_M;
+    Assert_Near(VESC_Chassis_F.Get_Fake_State().control_omega, turning_omega);
+    Assert_Near(VESC_Chassis_LB.Get_Fake_State().control_omega, -turning_omega);
+    Assert_Near(VESC_Chassis_RB.Get_Fake_State().control_omega, turning_omega);
+    assert(DM_Chassis_F.Get_Fake_State().init_tx_id == 1U);
+    assert(DM_Chassis_LB.Get_Fake_State().init_tx_id == 2U);
+    assert(DM_Chassis_RB.Get_Fake_State().init_tx_id == 3U);
+    assert(VESC_Chassis_F.Get_Fake_State().vesc_id == 1U);
+    assert(VESC_Chassis_LB.Get_Fake_State().vesc_id == 2U);
+    assert(VESC_Chassis_RB.Get_Fake_State().vesc_id == 3U);
 
     Remote_Chassis_Command.Online = 0U;
     Run_Swerve_Cycles(1);
     Assert_All_Targets_Zero();
-    assert(!VESC_Chassis_LF.Get_Fake_State().motor_enable);
-    assert(!VESC_Chassis_RF.Get_Fake_State().motor_enable);
+    assert(!VESC_Chassis_F.Get_Fake_State().motor_enable);
     assert(!VESC_Chassis_LB.Get_Fake_State().motor_enable);
-    assert(!DM_Chassis_LF.Get_Fake_State().motor_enable);
-    assert(!DM_Chassis_RF.Get_Fake_State().motor_enable);
+    assert(!VESC_Chassis_RB.Get_Fake_State().motor_enable);
+    assert(!DM_Chassis_F.Get_Fake_State().motor_enable);
     assert(!DM_Chassis_LB.Get_Fake_State().motor_enable);
+    assert(!DM_Chassis_RB.Get_Fake_State().motor_enable);
 }
 
 void Test_Any_Unhomed_Wheel_Blocks_All_Three_Drive_Motors()
 {
-    Class_Motor_DM_Normal *motors[] = {&DM_Chassis_LF, &DM_Chassis_RF, &DM_Chassis_LB};
+    Class_Motor_DM_Normal *motors[] = {&DM_Chassis_F, &DM_Chassis_LB, &DM_Chassis_RB};
     for (uint8_t missing_wheel = 0U; missing_wheel < 3U; missing_wheel++)
     {
         Reset_Chassis();
@@ -259,9 +255,9 @@ void Test_Any_Unhomed_Wheel_Blocks_All_Three_Drive_Motors()
             Run_Swerve_Cycles(1);
         }
         Run_Swerve_Cycles(20);
-        Assert_Near(VESC_Chassis_LF.Get_Fake_State().control_omega, 10.0f);
-        Assert_Near(VESC_Chassis_RF.Get_Fake_State().control_omega, 10.0f);
-        Assert_Near(VESC_Chassis_LB.Get_Fake_State().control_omega, 10.0f);
+        Assert_Near(VESC_Chassis_F.Get_Fake_State().control_omega, 1.0f / Drawing_Wheel_Radius_M);
+        Assert_Near(VESC_Chassis_LB.Get_Fake_State().control_omega, 1.0f / Drawing_Wheel_Radius_M);
+        Assert_Near(VESC_Chassis_RB.Get_Fake_State().control_omega, 1.0f / Drawing_Wheel_Radius_M);
     }
 }
 
@@ -271,10 +267,10 @@ void Test_Enable_Waits_For_A_New_DM_Feedback_Frame()
     Set_Valid_Command(0.0f, 1.0f, 0.0f);
     Run_Chassis_Cycle();
     assert(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Homing_Status == Chassis_Swerve_Homing_Status_WAIT_FEEDBACK);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_angle, 0.0f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_omega, 0.0f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_torque, 0.0f);
-    Assert_Near(VESC_Chassis_LF.Get_Fake_State().control_omega, 0.0f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_angle, 0.0f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_omega, 0.0f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_torque, 0.0f);
+    Assert_Near(VESC_Chassis_F.Get_Fake_State().control_omega, 0.0f);
 
     Run_Chassis_Cycle();
     assert(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Homing_Status == Chassis_Swerve_Homing_Status_WAIT_FEEDBACK);
@@ -292,10 +288,10 @@ void Test_Homing_Holds_VESC_At_Zero()
     Feed_LF_DM(1.0f, 2.0f);
     Run_Chassis_Cycle();
 
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_angle, 0.0f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_omega, 0.0f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_torque, 0.0f);
-    Assert_Near(VESC_Chassis_LF.Get_Fake_State().control_omega, 0.0f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_angle, 0.0f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_omega, 0.0f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_torque, 0.0f);
+    Assert_Near(VESC_Chassis_F.Get_Fake_State().control_omega, 0.0f);
 }
 
 void Test_Homing_Requires_Ten_Consecutive_Stable_Cycles()
@@ -347,7 +343,7 @@ void Test_Homing_Reaches_Ready_And_Uses_Direct_Drive_Angle()
     Set_Valid_Command(1.0f, 0.0f, 0.0f);
     Run_Chassis_Cycle();
 
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_angle, 1.57079633f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_angle, 1.57079633f);
     Assert_Near(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Target_Angle, 1.57079633f);
     Assert_Near(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Now_Angle, 1.57079633f);
     Assert_Near(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Now_Omega, 1.0f);
@@ -362,7 +358,7 @@ void Test_Homing_Times_Out_After_Three_Seconds()
         Run_Chassis_Cycle();
     }
     assert(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Homing_Status == Chassis_Swerve_Homing_Status_TIMEOUT);
-    Assert_Near(VESC_Chassis_LF.Get_Fake_State().control_omega, 0.0f);
+    Assert_Near(VESC_Chassis_F.Get_Fake_State().control_omega, 0.0f);
 }
 
 void Test_Disable_Then_Enable_Retries_After_Timeout()
@@ -380,7 +376,7 @@ void Test_Disable_Then_Enable_Retries_After_Timeout()
     Remote_Chassis_Command.Motor_Enable = 1U;
     Run_Chassis_Cycle();
     assert(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Homing_Status == Chassis_Swerve_Homing_Status_WAIT_FEEDBACK);
-    assert(DM_Chassis_LF.Get_Fake_State().enter_count == 2);
+    assert(DM_Chassis_F.Get_Fake_State().enter_count == 2);
 }
 
 void Test_MIT_RAM_Setters_Validate_Ranges_And_Apply_To_Active_Motor()
@@ -396,9 +392,9 @@ void Test_MIT_RAM_Setters_Validate_Ranges_And_Apply_To_Active_Motor()
 
     Reach_LF_Homing_Ready();
     Run_Chassis_Cycle();
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().k_p, 8.5f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().k_d, 0.35f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_torque, 0.8f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().k_p, 8.5f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().k_d, 0.35f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_torque, 0.8f);
 }
 
 void Test_Control_Class_Callbacks_Preserve_Homing_Ramp_And_Offline_Stop()
@@ -419,9 +415,9 @@ void Test_Control_Class_Callbacks_Preserve_Homing_Ramp_And_Offline_Stop()
     assert(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Homing_Status == Chassis_Swerve_Homing_Status_READY);
     for (unsigned i = 0; i <= VESC_REVERSE_STABLE_CYCLES; ++i)
     {
-        ++VESC_Chassis_LF.Get_Fake_State().status_1_update_count;
-        ++VESC_Chassis_RF.Get_Fake_State().status_1_update_count;
+        ++VESC_Chassis_F.Get_Fake_State().status_1_update_count;
         ++VESC_Chassis_LB.Get_Fake_State().status_1_update_count;
+        ++VESC_Chassis_RB.Get_Fake_State().status_1_update_count;
         chassis.TIM_10ms_Swerve_PeriodElapsedCallback();
     }
     assert(chassis.Set_MIT_K_P(Swerve_Wheel_F, 8.5f));
@@ -432,21 +428,21 @@ void Test_Control_Class_Callbacks_Preserve_Homing_Ramp_And_Offline_Stop()
     chassis.Set_Command(Test_Manual_Command());
     chassis.TIM_10ms_Swerve_PeriodElapsedCallback();
     Assert_LF_Drive_RPM(Accel_RPM_Step);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().k_p, 8.5f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().k_d, 0.35f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_torque, 0.8f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().k_p, 8.5f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().k_d, 0.35f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_torque, 0.8f);
     chassis.TIM_10ms_VESC_PeriodElapsedCallback();
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 1);
-    assert(VESC_Chassis_RF.Get_Fake_State().send_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 1);
+    assert(VESC_Chassis_LB.Get_Fake_State().send_count == 1);
     chassis.TIM_100ms_PeriodElapsedCallback();
-    assert(DM_Chassis_LF.Get_Fake_State().alive_count == 1);
-    assert(DM_Chassis_RF.Get_Fake_State().alive_count == 1);
+    assert(DM_Chassis_F.Get_Fake_State().alive_count == 1);
+    assert(DM_Chassis_LB.Get_Fake_State().alive_count == 1);
     Remote_Chassis_Command.Online = 0U;
     chassis.Set_Command(Test_Manual_Command());
     chassis.TIM_10ms_Swerve_PeriodElapsedCallback();
     Assert_LF_Drive_RPM(0.0f);
-    assert(!VESC_Chassis_LF.Get_Fake_State().motor_enable);
-    assert(!DM_Chassis_LF.Get_Fake_State().motor_enable);
+    assert(!VESC_Chassis_F.Get_Fake_State().motor_enable);
+    assert(!DM_Chassis_F.Get_Fake_State().motor_enable);
 }
 
 void Test_MIT_Parameters_Are_Isolated_Between_Wheels()
@@ -457,15 +453,14 @@ void Test_MIT_Parameters_Are_Isolated_Between_Wheels()
     assert(Chassis_Swerve_Set_MIT_Feedforward_Torque(Swerve_Wheel_RB, -0.6f));
     Reach_LF_Homing_Ready();
     Run_Swerve_Cycles(1);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().k_p, 7.0f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().k_d, 0.2f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_torque, 0.0f);
-    Assert_Near(DM_Chassis_RF.Get_Fake_State().k_p, 12.0f);
-    Assert_Near(DM_Chassis_LB.Get_Fake_State().k_d, 0.8f);
-    Assert_Near(DM_Chassis_LB.Get_Fake_State().control_torque, -0.6f);
-    assert(DM_Chassis_RF.Get_Fake_State().enter_count == 1);
-    assert(DM_Chassis_RB.Get_Fake_State().enter_count == 0);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().k_p, 7.0f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().k_d, 0.2f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_torque, 0.0f);
+    Assert_Near(DM_Chassis_LB.Get_Fake_State().k_p, 12.0f);
+    Assert_Near(DM_Chassis_RB.Get_Fake_State().k_d, 0.8f);
+    Assert_Near(DM_Chassis_RB.Get_Fake_State().control_torque, -0.6f);
     assert(DM_Chassis_LB.Get_Fake_State().enter_count == 1);
+    assert(DM_Chassis_RB.Get_Fake_State().enter_count == 1);
 }
 
 void Test_Disable_Preserves_MIT_Tuning_But_Init_Restores_Defaults()
@@ -483,15 +478,15 @@ void Test_Disable_Preserves_MIT_Tuning_But_Init_Restores_Defaults()
     Assert_LF_Drive_RPM(0.0f);
     Reach_LF_Homing_Ready();
     Run_Swerve_Cycles(1);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().k_p, 8.5f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().k_d, 0.35f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_torque, 0.8f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().k_p, 8.5f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().k_d, 0.35f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_torque, 0.8f);
     Chassis_Init();
     Reach_LF_Homing_Ready();
     Run_Swerve_Cycles(1);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().k_p, 7.0f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().k_d, 0.2f);
-    Assert_Near(DM_Chassis_LF.Get_Fake_State().control_torque, 0.0f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().k_p, 7.0f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().k_d, 0.2f);
+    Assert_Near(DM_Chassis_F.Get_Fake_State().control_torque, 0.0f);
     Set_LF_Target_RPM(200.0f);
     Run_Swerve_Cycles(1);
     Assert_LF_Drive_RPM(Accel_RPM_Step);
@@ -549,13 +544,13 @@ void Test_Swerve_Drive_Does_Not_Overshoot_A_Small_Target()
 {
     Reset_Chassis();
     Reach_LF_Homing_Ready();
-    Set_Valid_Command(0.0f, 0.20f, 0.0f); // 高于运动进入阈值, 半径0.1m对应轮速2rad/s
+    Set_Valid_Command(0.0f, 0.20f, 0.0f); // 高于运动进入阈值, 目标轮速由车速和图纸轮半径换算
     for (int i = 0; i < 80; i++)
     {
         Run_Chassis_Cycle();
-        assert(VESC_Chassis_LF.Get_Fake_State().control_omega <= 2.00001f);
+        assert(VESC_Chassis_F.Get_Fake_State().control_omega <= 0.20f / Drawing_Wheel_Radius_M + 0.00001f);
     }
-    Assert_Near(VESC_Chassis_LF.Get_Fake_State().control_omega, 2.0f);
+    Assert_Near(VESC_Chassis_F.Get_Fake_State().control_omega, 0.20f / Drawing_Wheel_Radius_M);
 }
 
 void Test_Swerve_Drive_Nonzero_Speed_Changes_Use_Linear_Ramp()
@@ -655,7 +650,7 @@ void Test_Swerve_Drive_Steering_Stop_Immediately_Starts_Ramp_Down()
     Set_LF_Target_RPM(1200.0f);
     Run_Swerve_Cycles(50);
     Assert_LF_Drive_RPM(50.0f * Accel_RPM_Step);
-    DM_Chassis_LF.Get_Fake_State().now_total_angle = 1.0f; // 舵向误差超过45°, 限速比例必须为0
+    DM_Chassis_F.Get_Fake_State().now_total_angle = 1.0f; // 舵向误差超过45°, 限速比例必须为0
     Run_Swerve_Cycles(1);
     Assert_Near(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Speed_Ratio, 0.0f);
     Assert_LF_Drive_RPM(50.0f * Accel_RPM_Step - Decel_RPM_Step); // 舵向保护触发后立即减速
@@ -679,7 +674,7 @@ void Test_Swerve_Drive_Invalid_Command_Resets_Ramp()
         if (reason == 2) { Remote_Chassis_Command.Mode = 1U; }
         Run_Chassis_Cycle();
         Assert_LF_Drive_RPM(0.0f);
-        assert(!VESC_Chassis_LF.Get_Fake_State().motor_enable);
+        assert(!VESC_Chassis_F.Get_Fake_State().motor_enable);
         Reach_LF_Homing_Ready();
         Set_Valid_Command(0.0f, 10.0f, 0.0f);
         Run_Chassis_Cycle();
@@ -720,7 +715,7 @@ void Test_Swerve_Reversal_Waits_For_Actual_Stop()
     {
         Reset_Chassis();
         Reach_LF_Homing_Ready();
-        auto &feedback = VESC_Chassis_LF.Get_Fake_State();
+        auto &feedback = VESC_Chassis_F.Get_Fake_State();
         feedback.status_1_valid = true;
         Set_LF_Target_RPM(direction * 200.0f);
         Run_Swerve_Cycles(20);
@@ -759,7 +754,7 @@ void Start_LF_Reversal_Wait()
     Reach_LF_Homing_Ready();
     Set_LF_Target_RPM(200.0f);
     Run_Swerve_Cycles(20);
-    VESC_Chassis_LF.Get_Fake_State().now_omega = 200.0f * 0.10471975512f;
+    VESC_Chassis_F.Get_Fake_State().now_omega = 200.0f * 0.10471975512f;
     Set_LF_Target_RPM(-200.0f);
     Run_Swerve_Cycles(21); // 包含浮点斜坡归零后的等待状态入口。
     Assert_LF_Drive_RPM(0.0f);
@@ -768,7 +763,7 @@ void Start_LF_Reversal_Wait()
 void Test_Reversal_Does_Not_Count_Cached_Zero_Feedback()
 {
     Start_LF_Reversal_Wait();
-    auto &feedback = VESC_Chassis_LF.Get_Fake_State();
+    auto &feedback = VESC_Chassis_F.Get_Fake_State();
     feedback.now_omega = 0.0f;
     Run_Swerve_Cycles(1);
     Keep_Drive_Feedback_Fresh = false;
@@ -787,15 +782,15 @@ void Test_Reversal_Timeout_Latches_And_Disables_All_Wheels()
     Start_LF_Reversal_Wait();
     Run_Swerve_Cycles(478);
     assert(!Chassis_Get_Swerve_Fault()); // 499个10ms周期仍可等待。
-    assert(VESC_Chassis_LF.Get_Motor_Enable());
+    assert(VESC_Chassis_F.Get_Motor_Enable());
     Run_Swerve_Cycles(1); // 第500周期锁定, 不再无限等待。
     assert(Chassis_Get_Swerve_Fault());
     assert(!Chassis_Get_Swerve_Ready());
-    assert(!VESC_Chassis_LF.Get_Motor_Enable());
-    assert(!VESC_Chassis_RF.Get_Motor_Enable());
+    assert(!VESC_Chassis_F.Get_Motor_Enable());
     assert(!VESC_Chassis_LB.Get_Motor_Enable());
-    assert(!DM_Chassis_LF.Get_Motor_Enable());
-    VESC_Chassis_LF.Get_Fake_State().now_omega = 0.0f;
+    assert(!VESC_Chassis_RB.Get_Motor_Enable());
+    assert(!DM_Chassis_F.Get_Motor_Enable());
+    VESC_Chassis_F.Get_Fake_State().now_omega = 0.0f;
     Run_Swerve_Cycles(20);
     assert(Chassis_Get_Swerve_Fault());
     Assert_LF_Drive_RPM(0.0f);
@@ -814,7 +809,7 @@ void Test_Reversal_Feedback_Loss_And_Nonfinite_Disable()
     for (int reason = 0; reason < 2; reason++)
     {
         Start_LF_Reversal_Wait();
-        auto &feedback = VESC_Chassis_LF.Get_Fake_State();
+        auto &feedback = VESC_Chassis_F.Get_Fake_State();
         if (reason == 0) { feedback.status_1_valid = false; }
         else { feedback.now_omega = NAN; }
         Run_Swerve_Cycles(1);
@@ -832,13 +827,13 @@ void Test_Reversal_Uses_Latest_Command_And_Remembers_Coasting_Direction()
 {
     Start_LF_Reversal_Wait();
     Set_LF_Target_RPM(0.0f);
-    VESC_Chassis_LF.Get_Fake_State().now_omega = 0.0f;
+    VESC_Chassis_F.Get_Fake_State().now_omega = 0.0f;
     Run_Swerve_Cycles(30);
     Assert_LF_Drive_RPM(0.0f); // 等待期间回中, 停稳后不能执行旧反转请求。
 
     Set_LF_Target_RPM(200.0f);
     Run_Swerve_Cycles(20);
-    VESC_Chassis_LF.Get_Fake_State().now_omega = 200.0f * 0.10471975512f;
+    VESC_Chassis_F.Get_Fake_State().now_omega = 200.0f * 0.10471975512f;
     Set_LF_Target_RPM(0.0f);
     Run_Swerve_Cycles(25);
     Set_LF_Target_RPM(-200.0f);
@@ -851,25 +846,25 @@ void Test_Reversal_Offline_Stop_And_Reenable_While_Coasting()
     Start_LF_Reversal_Wait();
     Remote_Chassis_Command.Online = 0U;
     Run_Chassis_Cycle();
-    assert(!VESC_Chassis_LF.Get_Motor_Enable());
+    assert(!VESC_Chassis_F.Get_Motor_Enable());
     Assert_LF_Drive_RPM(0.0f);
     Reach_LF_Homing_Ready();
     Set_LF_Target_RPM(-200.0f);
     Run_Swerve_Cycles(30);
     // 失能清除了方向记忆, 但真实反馈仍正转, 重新使能也不能直接反向。
     Assert_LF_Drive_RPM(0.0f);
-    assert(VESC_Chassis_LF.Get_Fake_State().control_method == Motor_VESC_Control_Method_CURRENT);
+    assert(VESC_Chassis_F.Get_Fake_State().control_method == Motor_VESC_Control_Method_CURRENT);
 }
 
 void Test_No_Drive_Feedback_Blocks_First_Drive_After_Homing()
 {
     Reset_Chassis();
-    VESC_Chassis_LF.Get_Fake_State().status_1_valid = false;
+    VESC_Chassis_F.Get_Fake_State().status_1_valid = false;
     Reach_LF_Homing_Ready();
     Set_LF_Target_RPM(200.0f);
     Run_Swerve_Cycles(1);
     assert(Chassis_Get_Swerve_Fault());
-    assert(!VESC_Chassis_LF.Get_Motor_Enable());
+    assert(!VESC_Chassis_F.Get_Motor_Enable());
     Assert_LF_Drive_RPM(0.0f);
 }
 
@@ -890,7 +885,7 @@ void Test_Auto_Stop_And_Offline_Do_Not_Acknowledge_Drive_Fault()
     Remote_Chassis_Command.Motor_Enable = 1U;
     Run_Chassis_Cycle();
     assert(Chassis_Get_Swerve_Fault());
-    assert(!VESC_Chassis_LF.Get_Motor_Enable());
+    assert(!VESC_Chassis_F.Get_Motor_Enable());
     Remote_Chassis_Command.Motor_Enable = 0U;
     Run_Chassis_Cycle();
     assert(!Chassis_Get_Swerve_Fault());
@@ -906,9 +901,9 @@ void Test_Swerve_Drive_Waits_Until_Steer_Is_Near_Target()
     {
         Run_Chassis_Cycle();
     }
-    Assert_Near(VESC_Chassis_LF.Get_Fake_State().control_omega, 0.0f);
+    Assert_Near(VESC_Chassis_F.Get_Fake_State().control_omega, 0.0f);
 
-    DM_Chassis_LF.Get_Fake_State().now_total_angle = 1.57079633f;
+    DM_Chassis_F.Get_Fake_State().now_total_angle = 1.57079633f;
     Run_Chassis_Cycle();
     Assert_LF_Drive_RPM(Accel_RPM_Step); // 舵向等待结束后从零速按线性斜坡起步
 }
@@ -917,7 +912,7 @@ void Test_Swerve_Diagonal_Command_Normalizes_All_Wheels_To_1440_RPM()
 {
     Reset_Chassis();
     Reach_LF_Homing_Ready();
-    DM_Chassis_LF.Get_Fake_State().now_total_angle = 0.78539816f;
+    DM_Chassis_F.Get_Fake_State().now_total_angle = 0.78539816f;
     Set_Valid_Command(15.1f, 15.1f, 0.0f);
 
     for (int i = 0; i < 500; i++)
@@ -925,7 +920,7 @@ void Test_Swerve_Diagonal_Command_Normalizes_All_Wheels_To_1440_RPM()
         Run_Chassis_Cycle();
     }
 
-    Assert_Near(VESC_Chassis_LF.Get_Fake_State().control_omega, 150.79644737f);
+    Assert_Near(VESC_Chassis_F.Get_Fake_State().control_omega, 150.79644737f);
 }
 
 void Test_Swerve_Rejects_Invalid_Remote_Commands()
@@ -952,9 +947,9 @@ void Test_10ms_VESC_Callback_Sends_Only_Active_VESC_Object()
     Reset_Chassis();
     Chassis_VESC_10ms_PeriodElapsedCallback();
 
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 1);
-    assert(VESC_Chassis_RF.Get_Fake_State().send_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 1);
     assert(VESC_Chassis_LB.Get_Fake_State().send_count == 1);
+    assert(VESC_Chassis_RB.Get_Fake_State().send_count == 1);
 }
 }
 
@@ -967,9 +962,9 @@ static void Test_Auto_Command_Uses_Only_Selected_Command()
     for (int i = 0; i < 10; i++) { Feed_LF_DM(0.0f, 0.0f); ::Chassis_Swerve_10ms_PeriodElapsedCallback(); }
     assert(Chassis_Get_Swerve_Ready() && !Chassis_Get_Swerve_Fault());
     for (int i = 0; i < 20; i++) { ::Chassis_Swerve_10ms_PeriodElapsedCallback(); }
-    Assert_Near(VESC_Chassis_LF.Get_Fake_State().control_omega, 2.0f);
-    Assert_Near(VESC_Chassis_RF.Get_Fake_State().control_omega, 2.0f);
-    Assert_Near(VESC_Chassis_LB.Get_Fake_State().control_omega, 2.0f);
+    Assert_Near(VESC_Chassis_F.Get_Fake_State().control_omega, 0.20f / Drawing_Wheel_Radius_M);
+    Assert_Near(VESC_Chassis_LB.Get_Fake_State().control_omega, 0.20f / Drawing_Wheel_Radius_M);
+    Assert_Near(VESC_Chassis_RB.Get_Fake_State().control_omega, 0.20f / Drawing_Wheel_Radius_M);
     Chassis_Set_Command({}); ::Chassis_Swerve_10ms_PeriodElapsedCallback();
     Assert_All_Targets_Zero(); assert(!Chassis_Get_Swerve_Ready());
 }
@@ -978,7 +973,7 @@ static void Test_Auto_Command_Uses_Only_Selected_Command()
 void Test_Neutral_Releases_All_Active_Wheels_For_Manual_And_Upper()
 {
     const Enum_Chassis_Command_Source sources[] = {Chassis_Command_Source_MANUAL, Chassis_Command_Source_UPPER};
-    Class_Motor_VESC *const motors[] = {&VESC_Chassis_LF, &VESC_Chassis_RF, &VESC_Chassis_LB};
+    Class_Motor_VESC *const motors[] = {&VESC_Chassis_F, &VESC_Chassis_LB, &VESC_Chassis_RB};
     for (auto source : sources)
     {
         for (float direction : {1.0f, -1.0f})
@@ -987,18 +982,18 @@ void Test_Neutral_Releases_All_Active_Wheels_For_Manual_And_Upper()
             Reach_LF_Homing_Ready();
             auto cycle = [source](float speed_y)
             {
-                ++VESC_Chassis_LF.Get_Fake_State().status_1_update_count;
-                ++VESC_Chassis_RF.Get_Fake_State().status_1_update_count;
+                ++VESC_Chassis_F.Get_Fake_State().status_1_update_count;
                 ++VESC_Chassis_LB.Get_Fake_State().status_1_update_count;
+                ++VESC_Chassis_RB.Get_Fake_State().status_1_update_count;
                 Chassis_Set_Command({0.0f, speed_y, 0.0f, true, source});
                 Chassis_Swerve_10ms_PeriodElapsedCallback();
                 Chassis_VESC_10ms_PeriodElapsedCallback();
             };
             for (int i = 0; i < 120; i++) { cycle(direction * 2.0f); }
-            const float previous_omega = VESC_Chassis_LF.Get_Control_Omega();
+            const float previous_omega = VESC_Chassis_F.Get_Control_Omega();
             for (auto *motor : motors) { motor->Get_Fake_State().now_omega = direction * 60.0f * 0.10471975512f; }
             cycle(0.0f);
-            Assert_Near(VESC_Chassis_LF.Get_Control_Omega(), previous_omega - direction * VESC_DECEL_RPM_PER_S * 0.01f * 0.10471975512f);
+            Assert_Near(VESC_Chassis_F.Get_Control_Omega(), previous_omega - direction * VESC_DECEL_RPM_PER_S * 0.01f * 0.10471975512f);
             for (int i = 0; i < 120; i++) { cycle(0.0f); }
             for (auto *motor : motors)
             {

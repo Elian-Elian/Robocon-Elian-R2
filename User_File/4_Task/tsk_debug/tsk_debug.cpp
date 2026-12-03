@@ -219,9 +219,9 @@ void Class_Debug_Control::Update_Vofa_Data()
     Debug_Vofa_Data[0]   = vesc->Get_Control_Omega() * DEBUG_RAD_S_TO_RPM;                                 // I0  VESC目标机械转速(rpm)
     Debug_Vofa_Data[1]   = vesc->Get_Status_1_Valid() ? vesc->Get_Now_Omega() * DEBUG_RAD_S_TO_RPM : NAN;  // I1  VESC实际机械转速(rpm)
     Debug_Vofa_Data[2]   = vesc->Get_Status_1_Valid() ? Debug_Vofa_Data[0] - Debug_Vofa_Data[1] : NAN;     // I2  VESC速度误差: 目标-实际(rpm)
-    Debug_Vofa_Data[3]   = vesc->Get_Status_1_Valid() ? vesc->Get_Motor_Current() : NAN;                   // I3  VESC电机侧电流(A), 不是直接读取FOC iq
+    Debug_Vofa_Data[3]   = vesc->Get_Status_1_Valid() ? vesc->Get_Motor_Current() : NAN;                   // I3  VESC电机侧电流(A), 不是直接读取FOC iq---流经电机三相绕组的合成相电流幅值
     Debug_Vofa_Data[4]   = vesc->Get_Status_1_Valid() ? vesc->Get_Duty() * 100.0f : NAN;                   // I4  VESC占空比(%)
-    Debug_Vofa_Data[5]   = vesc->Get_Status_4_Valid() ? vesc->Get_Input_Current() : NAN;                   // I5  VESC电源输入电流(A)
+    Debug_Vofa_Data[5]   = vesc->Get_Status_4_Valid() ? vesc->Get_Input_Current() : NAN;                   // I5  VESC电源输入电流(A)---从电池/电源分电板流进 VESC 电调母线（DC Bus）的直流电流
     Debug_Vofa_Data[6]   = vesc->Get_Status_5_Valid() ? vesc->Get_Input_Voltage() : NAN;                   // I6  VESC母线输入电压(V)
     Debug_Vofa_Data[7]   = vesc->Get_Status_4_Valid() ? vesc->Get_MOS_Temperature() : NAN;                 // I7  VESC MOS温度(℃)
 
@@ -514,9 +514,9 @@ void Class_Debug_Control::UART10_Print_Swerve_Data()
     UART10_Float_To_String(Remote_Chassis_Command.Speed_X, speed_x);
     UART10_Float_To_String(Remote_Chassis_Command.Speed_Y, speed_y);
     UART10_Float_To_String(Remote_Chassis_Command.Speed_W, speed_w);
-    UART10_Float_To_String(DM_Chassis_LF.Get_Control_Angle(), dm_target_angle);
-    UART10_Float_To_String(DM_Chassis_LF.Get_Control_Omega(), dm_target_omega);
-    UART10_Float_To_String(DM_Chassis_LF.Get_Now_Angle(), dm_now_angle);
+    UART10_Float_To_String(DM_Chassis_F.Get_Control_Angle(), dm_target_angle);
+    UART10_Float_To_String(DM_Chassis_F.Get_Control_Omega(), dm_target_omega);
+    UART10_Float_To_String(DM_Chassis_F.Get_Now_Angle(), dm_now_angle);
     UART10_Float_To_String(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Angle_Error, dm_angle_error);
     UART10_Float_To_String(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Speed_Ratio, steer_speed_ratio);
 
@@ -526,28 +526,28 @@ void Class_Debug_Control::UART10_Print_Swerve_Data()
                              static_cast<unsigned int>(Remote_Chassis_Command.Mode),
                              static_cast<unsigned int>(Remote_Chassis_Command.Motor_Enable),
                              speed_x, speed_y, speed_w,
-                             static_cast<unsigned int>(DM_Chassis_LF.Get_Motor_Enable()),
-                             static_cast<unsigned int>(DM_Chassis_LF.Get_Status()),
-                             static_cast<unsigned int>(DM_Chassis_LF.Get_Control_Status()),
+                             static_cast<unsigned int>(DM_Chassis_F.Get_Motor_Enable()),
+                             static_cast<unsigned int>(DM_Chassis_F.Get_Status()),
+                             static_cast<unsigned int>(DM_Chassis_F.Get_Control_Status()),
                              dm_target_angle, dm_target_omega, dm_now_angle, dm_angle_error, steer_speed_ratio,
-                             static_cast<unsigned int>(VESC_Chassis_LF.Get_Motor_Enable()),
-                             static_cast<unsigned int>(VESC_Chassis_LF.Get_Status()),
-                             static_cast<long>(VESC_Chassis_LF.Get_Control_ERPM()),
-                             static_cast<long>(VESC_Chassis_LF.Get_Now_ERPM()),
+                             static_cast<unsigned int>(VESC_Chassis_F.Get_Motor_Enable()),
+                             static_cast<unsigned int>(VESC_Chassis_F.Get_Status()),
+                             static_cast<long>(VESC_Chassis_F.Get_Control_ERPM()),
+                             static_cast<long>(VESC_Chassis_F.Get_Now_ERPM()),
                              static_cast<unsigned int>(Remote_Chassis_Command.Control_Source),
                              static_cast<unsigned int>(Upper_Get_Control_State().Command.Source),
                              static_cast<unsigned int>(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Homing_Status),
                              static_cast<unsigned int>(Chassis_Swerve_Diagnostic[Swerve_Wheel_LB].Steer_Homing_Status),
                              static_cast<unsigned int>(Chassis_Swerve_Diagnostic[Swerve_Wheel_RB].Steer_Homing_Status),
-                             static_cast<unsigned long>(DM_Chassis_LF.Get_Rx_Update_Count()),
-                             static_cast<unsigned long>(DM_Chassis_RF.Get_Rx_Update_Count()),
+                             static_cast<unsigned long>(DM_Chassis_F.Get_Rx_Update_Count()),
                              static_cast<unsigned long>(DM_Chassis_LB.Get_Rx_Update_Count()),
-                             static_cast<unsigned int>(DM_Chassis_LF.Get_Status()),
-                             static_cast<unsigned int>(DM_Chassis_RF.Get_Status()),
+                             static_cast<unsigned long>(DM_Chassis_RB.Get_Rx_Update_Count()),
+                             static_cast<unsigned int>(DM_Chassis_F.Get_Status()),
                              static_cast<unsigned int>(DM_Chassis_LB.Get_Status()),
-                             static_cast<unsigned int>(DM_Chassis_LF.Get_Control_Status()),
-                             static_cast<unsigned int>(DM_Chassis_RF.Get_Control_Status()),
+                             static_cast<unsigned int>(DM_Chassis_RB.Get_Status()),
+                             static_cast<unsigned int>(DM_Chassis_F.Get_Control_Status()),
                              static_cast<unsigned int>(DM_Chassis_LB.Get_Control_Status()),
+                             static_cast<unsigned int>(DM_Chassis_RB.Get_Control_Status()),
                              static_cast<unsigned int>(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Drive_Status),
                              static_cast<unsigned int>(Chassis_Swerve_Diagnostic[Swerve_Wheel_LB].Drive_Status),
                              static_cast<unsigned int>(Chassis_Swerve_Diagnostic[Swerve_Wheel_RB].Drive_Status),
@@ -685,7 +685,7 @@ void Debug_UART10_Print_Upper_Control_Data() { Debug_Control.UART10_Print_Upper_
 void Class_Debug_Control::UART10_Print_U8_Test_Data()
 {
     const auto &test = U8_Test_Get_Result();
-    const uint8_t motor_id[Swerve_Wheel_Number] = {VESC_CHASSIS_LF_ID, VESC_CHASSIS_RF_ID, VESC_CHASSIS_LB_ID};
+    const uint8_t motor_id[Swerve_Wheel_Number] = {VESC_CHASSIS_F_ID, VESC_CHASSIS_LB_ID, VESC_CHASSIS_RB_ID};
     char *buffer = UART10_U8_Test_Tx_Data[UART10_U8_Test_Tx_Index];
     const size_t capacity = sizeof(UART10_U8_Test_Tx_Data[0]);
     int length = snprintf(buffer, capacity, "U8 mode=SPEED state=%u mask=%u", unsigned(test.Status), unsigned(test.Motor_Mask));

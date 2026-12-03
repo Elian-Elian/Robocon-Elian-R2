@@ -9,6 +9,8 @@
 
 namespace
 {
+const float Drawing_Chassis_Radius_M = 0.350f / std::sqrt(3.0f);
+
 void Assert_Near(const float value, const float expected)
 {
     if (std::fabs(value - expected) >= 1.0e-5f)
@@ -76,8 +78,8 @@ void Test_Remote_Init_Loads_Safe_Command()
 void Test_Four_Gears_Use_Requested_Linear_And_Angular_Ceilings()
 {
     const uint16_t span[] = {200U, 400U, 600U, 800U};
-    const float speed[] = {4.0f, 8.0f, 12.0f, 16.0f};
-    const float omega[] = {15.39600718f, 30.79201436f, 46.18802154f, 61.58402872f};
+    const float speed[] = {2.0f, 4.0f, 6.0f, 7.5f};
+    const float omega[] = {4.0f / Drawing_Chassis_Radius_M, 8.0f / Drawing_Chassis_Radius_M, 12.0f / Drawing_Chassis_Radius_M, 16.0f / Drawing_Chassis_Radius_M};
     Remote_Init();
     for (int gear = 0; gear < 4; gear++)
     {
@@ -95,20 +97,20 @@ void Test_Four_Gears_Use_Requested_Linear_And_Angular_Ceilings()
             Assert_Near(Remote_Chassis_Command.Speed_Y, 0.0f);
             Pack_Remote_Data(1000U, static_cast<uint16_t>(1000 + direction * span[gear] / 2), 1000U, 2U, 1U);
             Receive_One_Packet();
-            Assert_Near(Remote_Chassis_Command.Speed_X, direction * speed[gear] / 2.0f);
+            Assert_Near(Remote_Chassis_Command.Speed_X, direction * (gear + 1.0f));
         }
     }
     Pack_Remote_Data(1200U, 1000U, 1800U, 2U, 1U); // F2低挡与F1极速可同时使用。
     Receive_One_Packet();
-    Assert_Near(Remote_Chassis_Command.Speed_Y, 4.0f);
-    Assert_Near(Remote_Chassis_Command.Speed_W, 61.58402872f);
+    Assert_Near(Remote_Chassis_Command.Speed_Y, 2.0f);
+    Assert_Near(Remote_Chassis_Command.Speed_W, 16.0f / Drawing_Chassis_Radius_M);
 }
 
 // 直接接收旧遥控器的方形X/Y通道, 不依赖发送端预处理或新增挡位字段。
 void Test_R2_Maps_All_Gears_And_Directions_Without_Remote_Changes()
 {
     const int span[] = {200, 400, 600, 800};
-    const float speed[] = {4.0f, 8.0f, 12.0f, 16.0f};
+    const float expected_speed[4][5] = {{0, 0.5f, 1, 1.5f, 2}, {0, 1, 2, 3, 4}, {0, 1.5f, 3, 4.5f, 6}, {0, 2, 4, 6, 7.5f}};
     Remote_Init();
     for (int gear = 0; gear < 4; gear++)
     {
@@ -120,18 +122,18 @@ void Test_R2_Maps_All_Gears_And_Directions_Without_Remote_Changes()
                 Receive_One_Packet();
                 const float vx = Remote_Chassis_Command.Speed_X;
                 const float vy = Remote_Chassis_Command.Speed_Y;
-                const float expected = speed[gear] * fmaxf(std::abs(x), std::abs(y)) / 4.0f;
+                const float expected = expected_speed[gear][std::abs(x) > std::abs(y) ? std::abs(x) : std::abs(y)];
                 Assert_Near(std::hypot(vx, vy), expected);
                 assert(std::fabs(vx * y - vy * x) < 0.0001f); // 保持方向, 不是只识别45°。
                 assert(vx * x >= 0.0f && vy * y >= 0.0f);
-                Assert_Near(Remote_Chassis_Command.Speed_W, 61.58402872f); // F1独立。
+                Assert_Near(Remote_Chassis_Command.Speed_W, 16.0f / Drawing_Chassis_Radius_M); // F1独立。
             }
         }
     }
     Pack_Remote_Data(1200U, 1003U, 1000U, 2U, 1U);
     Receive_One_Packet();
-    assert(Remote_Chassis_Command.Speed_Y > 3.99f); // 轻微侧偏不能使主方向骤降到约0.707倍。
-    Assert_Near(std::hypot(Remote_Chassis_Command.Speed_X, Remote_Chassis_Command.Speed_Y), 4.0f);
+    assert(Remote_Chassis_Command.Speed_Y > 1.99f); // 轻微侧偏不能使主方向骤降到约0.707倍。
+    Assert_Near(std::hypot(Remote_Chassis_Command.Speed_X, Remote_Chassis_Command.Speed_Y), 2.0f);
 }
 
 void Test_Channel_Endpoints_Map_To_Minus_Max_Zero_And_Plus_Max()
@@ -140,9 +142,9 @@ void Test_Channel_Endpoints_Map_To_Minus_Max_Zero_And_Plus_Max()
     Pack_Remote_Data(200U, 1000U, 1800U, 2U, 1U);
     Receive_One_Packet();
 
-    Assert_Near(Remote_Chassis_Command.Speed_Y, -16.0f);
+    Assert_Near(Remote_Chassis_Command.Speed_Y, -7.5f);
     Assert_Near(Remote_Chassis_Command.Speed_X, 0.0f);
-    Assert_Near(Remote_Chassis_Command.Speed_W, 61.58402872f);
+    Assert_Near(Remote_Chassis_Command.Speed_W, 16.0f / Drawing_Chassis_Radius_M);
     assert(Remote_Chassis_Command.Online == 1U);
     assert(Remote_Chassis_Command.Mode == 2U);
     assert(Remote_Chassis_Command.Motor_Enable == 1U);
@@ -154,8 +156,8 @@ void Test_Out_Of_Range_Channels_Clamp_And_Center_Dead_Zone_Clears()
     Pack_Remote_Data(0U, 2047U, 1001U, 2U, 1U);
     Receive_One_Packet();
 
-    Assert_Near(Remote_Chassis_Command.Speed_Y, -11.31370850f);
-    Assert_Near(Remote_Chassis_Command.Speed_X, 11.31370850f);
+    Assert_Near(Remote_Chassis_Command.Speed_Y, -5.30330086f);
+    Assert_Near(Remote_Chassis_Command.Speed_X, 5.30330086f);
     Assert_Near(Remote_Chassis_Command.Speed_W, 0.0f);
 }
 
@@ -165,9 +167,9 @@ void Test_Channel_Zero_One_And_Three_Map_To_Y_X_And_W()
     Pack_Remote_Data(1200U, 1400U, 1600U, 2U, 1U);
     Receive_One_Packet();
 
-    Assert_Near(Remote_Chassis_Command.Speed_Y, 3.57770876f);
-    Assert_Near(Remote_Chassis_Command.Speed_X, 7.15541753f);
-    Assert_Near(Remote_Chassis_Command.Speed_W, 46.18802154f);
+    Assert_Near(Remote_Chassis_Command.Speed_Y, 1.78885438f);
+    Assert_Near(Remote_Chassis_Command.Speed_X, 3.57770876f);
+    Assert_Near(Remote_Chassis_Command.Speed_W, 12.0f / Drawing_Chassis_Radius_M);
 }
 
 void Test_Remote_Gear_Range_Is_Mapped_Only_Once()
@@ -180,35 +182,35 @@ void Test_Remote_Gear_Range_Is_Mapped_Only_Once()
 
     Pack_Remote_Data(1000U, 1200U, 1000U, 2U, 1U);
     Receive_One_Packet();
-    Assert_Near(Remote_Chassis_Command.Speed_X, 4.0f);
+    Assert_Near(Remote_Chassis_Command.Speed_X, 2.0f);
 
     Pack_Remote_Data(1000U, 1400U, 1000U, 2U, 1U);
     Receive_One_Packet();
-    Assert_Near(Remote_Chassis_Command.Speed_X, 8.0f);
+    Assert_Near(Remote_Chassis_Command.Speed_X, 4.0f);
 
     Pack_Remote_Data(1000U, 1600U, 1000U, 2U, 1U);
     Receive_One_Packet();
-    Assert_Near(Remote_Chassis_Command.Speed_X, 12.0f);
+    Assert_Near(Remote_Chassis_Command.Speed_X, 6.0f);
 
     Pack_Remote_Data(1000U, 1800U, 1000U, 2U, 1U);
     Receive_One_Packet();
-    Assert_Near(Remote_Chassis_Command.Speed_X, 16.0f);
+    Assert_Near(Remote_Chassis_Command.Speed_X, 7.5f);
 
     Pack_Remote_Data(1000U, 1000U, 1200U, 2U, 1U);
     Receive_One_Packet();
-    Assert_Near(Remote_Chassis_Command.Speed_W, 15.39600718f);
+    Assert_Near(Remote_Chassis_Command.Speed_W, 4.0f / Drawing_Chassis_Radius_M);
 
     Pack_Remote_Data(1000U, 1000U, 1400U, 2U, 1U);
     Receive_One_Packet();
-    Assert_Near(Remote_Chassis_Command.Speed_W, 30.79201436f);
+    Assert_Near(Remote_Chassis_Command.Speed_W, 8.0f / Drawing_Chassis_Radius_M);
 
     Pack_Remote_Data(1000U, 1000U, 1600U, 2U, 1U);
     Receive_One_Packet();
-    Assert_Near(Remote_Chassis_Command.Speed_W, 46.18802154f);
+    Assert_Near(Remote_Chassis_Command.Speed_W, 12.0f / Drawing_Chassis_Radius_M);
 
     Pack_Remote_Data(1000U, 1000U, 1800U, 2U, 1U);
     Receive_One_Packet();
-    Assert_Near(Remote_Chassis_Command.Speed_W, 61.58402872f);
+    Assert_Near(Remote_Chassis_Command.Speed_W, 16.0f / Drawing_Chassis_Radius_M);
 }
 
 void Test_Non_Manual_Disable_And_Offline_Clear_All_Chassis_Speeds()
@@ -259,13 +261,13 @@ void Test_Pages_Select_Manual_Or_Autonomous_Control()
     Receive_One_Packet();
     assert(Remote_Chassis_Command.Control_Source == Remote_Control_Source_MANUAL);
     assert(Remote_Chassis_Command.Control_Request_Count == auto_request + 1U);
-    Assert_Near(Remote_Chassis_Command.Speed_X, 7.15541753f);
-    Assert_Near(Remote_Chassis_Command.Speed_Y, 3.57770876f);
+    Assert_Near(Remote_Chassis_Command.Speed_X, 3.57770876f);
+    Assert_Near(Remote_Chassis_Command.Speed_Y, 1.78885438f);
     Pack_Remote_Data(1200U, 1400U, 1000U, 2U, 1U);
     Fake_NRF24L01.Rx_Packet[26] = 0x03U;
     Receive_One_Packet();
     assert(Remote_Chassis_Command.Control_Request_Count == auto_request + 1U);
-    Assert_Near(Remote_Chassis_Command.Speed_X, 7.15541753f);
+    Assert_Near(Remote_Chassis_Command.Speed_X, 3.57770876f);
     Pack_Remote_Data(1200U, 1400U, 1000U, 3U, 1U);
     Receive_One_Packet();
     assert(Remote_Chassis_Command.Control_Source == Remote_Control_Source_AUTO);
@@ -284,15 +286,16 @@ void Test_Pages_Select_Manual_Or_Autonomous_Control()
 void Test_Debug_Right_Y_Uses_Normal_Gears_And_Ignores_Other_Axes()
 {
     Remote_Init();
-    const uint16_t amplitudes[] = {200U, 400U, 600U, 800U};
-    for (uint16_t amplitude : amplitudes)
+    const uint16_t amplitudes[] = {200U, 400U, 600U, 700U, 800U};
+    const float speeds[] = {2.0f, 4.0f, 6.0f, 6.75f, 7.5f};
+    for (int i = 0; i < 5; ++i)
     {
         for (int direction : {-1, 1})
         {
-            const uint16_t channel = static_cast<uint16_t>(1000 + direction * amplitude);
+            const uint16_t channel = static_cast<uint16_t>(1000 + direction * amplitudes[i]);
             Pack_Remote_Data(channel, 1800U, 200U, 1U, 1U);
             Receive_One_Packet();
-            Assert_Near(Remote_Chassis_Command.Speed_Y, direction * amplitude * 0.02f);
+            Assert_Near(Remote_Chassis_Command.Speed_Y, direction * speeds[i]);
             Assert_Near(Remote_Chassis_Command.Speed_X, 0.0f);
             Assert_Near(Remote_Chassis_Command.Speed_W, 0.0f);
             assert(Remote_Chassis_Command.Control_Source == Remote_Control_Source_DEBUG_U8);
@@ -339,8 +342,8 @@ int main()
     remote.Init();
     Pack_Remote_Data(200U, 1000U, 1800U, 2U, 1U);
     remote.TIM_10ms_PeriodElapsedCallback();
-    Assert_Near(Remote_Chassis_Command.Speed_Y, -16.0f);
-    Assert_Near(Remote_Chassis_Command.Speed_W, 61.58402872f);
+    Assert_Near(Remote_Chassis_Command.Speed_Y, -7.5f);
+    Assert_Near(Remote_Chassis_Command.Speed_W, 16.0f / Drawing_Chassis_Radius_M);
     Test_Remote_Init_Loads_Safe_Command();
     Test_Channel_Endpoints_Map_To_Minus_Max_Zero_And_Plus_Max();
     Test_Out_Of_Range_Channels_Clamp_And_Center_Dead_Zone_Clears();

@@ -26,6 +26,8 @@ bool init_finished = false;
 
 static void CAN1_Callback(FDCAN_RxHeaderTypeDef &Header, uint8_t *Buffer);
 
+static void CAN2_Callback(FDCAN_RxHeaderTypeDef &Header, uint8_t *Buffer);
+
 static void CAN3_Callback(FDCAN_RxHeaderTypeDef &Header, uint8_t *Buffer);
 
 static void UART4_Callback(uint8_t *Buffer, uint16_t Length);
@@ -47,12 +49,12 @@ static void UART9_Vofa_Callback(uint8_t *Buffer, uint16_t Length);
 bool Class_Task_Control::Configure_Upper_Speed(const Struct_Upper_Speed_Parameter &parameter)
 {
     if (Remote_Chassis_Command.Motor_Enable != 0U ||
-        DM_Chassis_LF.Get_Motor_Enable() || DM_Chassis_RF.Get_Motor_Enable() || DM_Chassis_LB.Get_Motor_Enable() ||
-        VESC_Chassis_LF.Get_Motor_Enable() || VESC_Chassis_RF.Get_Motor_Enable() || VESC_Chassis_LB.Get_Motor_Enable()) { return false; }
+        DM_Chassis_F.Get_Motor_Enable() || DM_Chassis_LB.Get_Motor_Enable() || DM_Chassis_RB.Get_Motor_Enable() ||
+        VESC_Chassis_F.Get_Motor_Enable() || VESC_Chassis_LB.Get_Motor_Enable() || VESC_Chassis_RB.Get_Motor_Enable()) { return false; }
     const float positive[] = {parameter.Linear_Scale, parameter.Angular_Scale, parameter.Translation_Speed_Max, parameter.Angular_Speed_Max};
     for (float value : positive) { if (!isfinite(value) || value <= 0.0f) { return false; } }
     const Struct_Remote_Parameter limit{};
-    if (parameter.Translation_Speed_Max > limit.Translation_Speed_Max || parameter.Angular_Speed_Max > limit.Angular_Speed_Max ||
+    if (parameter.Translation_Speed_Max > Struct_Upper_Speed_Parameter::Max_Translation_MPS || parameter.Angular_Speed_Max > limit.Angular_Speed_Max ||
         parameter.Timeout_MS == 0U || parameter.Timeout_MS > UPPER_OFFLINE_TIMEOUT) { return false; }
     Upper_Speed_Parameter = parameter;
     const Enum_Upper_Control_Fault fault = Upper_Control.Fault;
@@ -193,6 +195,54 @@ void Class_Task_Control::Update_Chassis_Command()
 }
 
 /**
+ * @brief 每10ms更新升降使能与动作：与DM6220一致随遥控总使能回零(0点)，进入DEBUG后响应按键1/2
+ * @note 按键1(Function[0])上升沿触发杆抬升4cm(+0.04m)，按键2(Function[1])上升沿触发底盘抬升35cm(-0.35m)
+ * @note 切出DEBUG时回零；仅在线遥控关闭总使能时允许清除故障锁
+ */
+void Class_Task_Control::Update_Lift_Command()
+{
+    const auto &remote = Remote_Chassis_Command;
+    const bool key1 = (SBUS_Receive.SBUS_Data.Function[0] != 0U);
+    const bool key2 = (SBUS_Receive.SBUS_Data.Function[1] != 0U);
+
+    if (remote.Online == 0U || remote.Motor_Enable == 0U)
+    {
+        const bool clear_fault = (remote.Online != 0U && remote.Motor_Enable == 0U);
+        Lift_Control.Set_Enable(false, clear_fault);
+        Lift_Key1_Pressed = false;
+        Lift_Key2_Pressed = false;
+        return;
+    }
+
+    Lift_Control.Set_Enable(true);
+
+    const bool key1_rising = key1 && !Lift_Key1_Pressed;
+    const bool key2_rising = key2 && !Lift_Key2_Pressed;
+    Lift_Key1_Pressed = key1;
+    Lift_Key2_Pressed = key2;
+
+    if (!Lift_Control.Is_Ready())
+    {
+        return;
+    }
+
+    if (remote.Mode != REMOTE_MODE_DEBUG)
+    {
+        Lift_Control.Return_To_Zero();
+        return;
+    }
+
+    if (key1_rising && !key2_rising)
+    {
+        Lift_Control.Lift_Rod(LIFT_ROD_LIFT_HEIGHT_M);
+    }
+    else if (key2_rising && !key1_rising)
+    {
+        Lift_Control.Lift_Chassis(LIFT_CHASSIS_LIFT_HEIGHT_M);
+    }
+}
+
+/**
  * @brief 上位机速度参数的全局前台配置入口
  */
 bool Upper_Configure_Speed(const Struct_Upper_Speed_Parameter &parameter) { return Task_Control.Configure_Upper_Speed(parameter); }
@@ -219,14 +269,9 @@ static void CAN1_Callback(FDCAN_RxHeaderTypeDef &Header, uint8_t *Buffer)
 
     switch (Header.Identifier)
     {
-    case (DM_CHASSIS_LF_MASTER_ID):
+    case (DM_CHASSIS_F_MASTER_ID):
     {
-        DM_Chassis_LF.CAN_RxCpltCallback();
-        break;
-    }
-    case (DM_CHASSIS_RF_MASTER_ID):
-    {
-        DM_Chassis_RF.CAN_RxCpltCallback();
+        DM_Chassis_F.CAN_RxCpltCallback();
         break;
     }
     case (DM_CHASSIS_LB_MASTER_ID):
@@ -237,6 +282,65 @@ static void CAN1_Callback(FDCAN_RxHeaderTypeDef &Header, uint8_t *Buffer)
     case (DM_CHASSIS_RB_MASTER_ID):
     {
         DM_Chassis_RB.CAN_RxCpltCallback();
+        break;
+    }
+    default:
+    {
+        break;
+    }
+    }
+}
+
+/**
+ * @brief CAN2接收回调函数，按Master ID分发升降4310与2325电机反馈
+ *
+ * @param Header CAN接收报文头
+ * @param Buffer CAN接收数据
+ */
+static void CAN2_Callback(FDCAN_RxHeaderTypeDef &Header, uint8_t *Buffer)
+{
+    (void)Buffer;
+
+    if (Header.IdType != FDCAN_STANDARD_ID || Header.RxFrameType != FDCAN_DATA_FRAME)
+    {
+        return;
+    }
+
+    switch (Header.Identifier)
+    {
+    case (DM_LIFT_LF_MASTER_ID):
+    {
+        DM_Lift_LF.CAN_RxCpltCallback();
+        break;
+    }
+    case (DM_LIFT_RF_MASTER_ID):
+    {
+        DM_Lift_RF.CAN_RxCpltCallback();
+        break;
+    }
+    case (DM_LIFT_RB_MASTER_ID):
+    {
+        DM_Lift_RB.CAN_RxCpltCallback();
+        break;
+    }
+    case (DM_LIFT_LB_MASTER_ID):
+    {
+        DM_Lift_LB.CAN_RxCpltCallback();
+        break;
+    }
+    case (DM_LIFT_REAR_L_MASTER_ID):
+    {
+        DM_Lift_Rear_L.CAN_RxCpltCallback();
+        break;
+    }
+    case (DM_LIFT_REAR_R_MASTER_ID):
+    {
+        DM_Lift_Rear_R.CAN_RxCpltCallback();
+        break;
+    }
+    case (DM_LIFT_SLIDER_MASTER_ID):
+    {
+        DM_Lift_Slider.CAN_RxCpltCallback();
         break;
     }
     default:
@@ -263,19 +367,19 @@ static void CAN3_Callback(FDCAN_RxHeaderTypeDef &Header, uint8_t *Buffer)
 
     switch (Header.Identifier & 0xffU)
     {
-    case (VESC_CHASSIS_LF_ID):
+    case (VESC_CHASSIS_F_ID):
     {
-        VESC_Chassis_LF.CAN_RxCpltCallback();
-        break;
-    }
-    case (VESC_CHASSIS_RF_ID):
-    {
-        VESC_Chassis_RF.CAN_RxCpltCallback();
+        VESC_Chassis_F.CAN_RxCpltCallback();
         break;
     }
     case (VESC_CHASSIS_LB_ID):
     {
         VESC_Chassis_LB.CAN_RxCpltCallback();
+        break;
+    }
+    case (VESC_CHASSIS_RB_ID):
+    {
+        VESC_Chassis_RB.CAN_RxCpltCallback();
         break;
     }
 
@@ -339,9 +443,11 @@ void Class_Task_Control::Task10ms_Callback()
     Debug_10ms_PeriodElapsedCallback();               // 应用串口9暂存的MIT调参命令
 
     Update_Chassis_Command();                       // 选择遥控/上位机速度并提交唯一底盘命令
+    Update_Lift_Command();                          // 随遥控总使能回零(0点)，DEBUG按按键1/2抬杆4cm/抬底盘35cm
 
     Chassis_Swerve_10ms_PeriodElapsedCallback();      // 舵轮回零、运动学解算及DM控制
     Chassis_VESC_10ms_PeriodElapsedCallback();        // 发送VESC行进电机控制指令
+    Lift_Control.TIM_10ms_PeriodElapsedCallback();    // 升降4310回零/高度保持及安全保护发送
     Debug_Vofa_10ms_PeriodElapsedCallback();          // 串口9发送VOFA调试数据
 }
 
@@ -351,6 +457,7 @@ void Class_Task_Control::Task10ms_Callback()
 void Class_Task_Control::Task100ms_Callback()
 {
     Chassis_100ms_PeriodElapsedCallback();            // 检查活动轮组DM及VESC在线状态
+    Lift_Control.TIM_100ms_PeriodElapsedCallback();   // 检查升降电机在线状态
     // if (Remote_Chassis_Command.Mode == REMOTE_MODE_DEBUG) { Debug_UART10_Print_U8_Test_Data(); }
     // else { Debug_UART10_Print_Swerve_Data(); }         // 正常底盘诊断与DEBUG独立U8诊断错开
 }
@@ -383,6 +490,8 @@ void Class_Task_Control::Init()
     Upper_Speed_Parameter = {};
     Upper_Control = {};
     Upper_Request_Active = false;
+    Lift_Key1_Pressed = false;
+    Lift_Key2_Pressed = false;
 
     // 时间戳
     SYS_Timestamp.Init(&htim5);
@@ -408,12 +517,15 @@ void Class_Task_Control::Init()
 
     // 电机初始化
     Motor_Init();
+    Motor_Lift_Init();
 
-    // 底盘初始化
+    // 底盘与升降初始化
     Chassis_Init();
+    Lift_Control.Init();
 
     // 电机CAN
     CAN_Init(&hfdcan1, CAN1_Callback);
+    CAN_Init(&hfdcan2, CAN2_Callback);
     CAN_Extended_Init(&hfdcan3, CAN3_Callback);
 
     // TIM5用于时间戳溢出计时
@@ -432,10 +544,13 @@ void Class_Task_Control::Init()
     init_finished = true;
 
     // 默认失能达妙电机
-    DM_Chassis_LF.CAN_Send_Exit();
-    DM_Chassis_RF.CAN_Send_Exit();
+    DM_Chassis_F.CAN_Send_Exit();
     DM_Chassis_LB.CAN_Send_Exit();
     DM_Chassis_RB.CAN_Send_Exit();
+    DM_Lift_LF.CAN_Send_Exit();
+    DM_Lift_RF.CAN_Send_Exit();
+    DM_Lift_RB.CAN_Send_Exit();
+    DM_Lift_LB.CAN_Send_Exit();
 }
 
 /**

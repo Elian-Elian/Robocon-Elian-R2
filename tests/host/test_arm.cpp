@@ -5,6 +5,7 @@
 #include "3_Module/Arm/mod_arm_control.h"
 
 FDCAN_HandleTypeDef hfdcan1{FDCAN1};
+FDCAN_HandleTypeDef hfdcan2{FDCAN2};
 FDCAN_HandleTypeDef hfdcan3{FDCAN3};
 int fake_sequence = 0;
 static std::uint32_t tick = 0;
@@ -26,19 +27,19 @@ int main()
 {
     float y, z, a, b;
     Class_Arm_Kinematics::Forward(0.0f, 1.57079632679f, y, z);
-    assert(std::fabs(y - 400.0f) < 0.01f && std::fabs(z - 324.0f) < 0.01f);
-    assert(Class_Arm_Kinematics::Inverse(400.0f, 324.0f, 0.0f, 1.57f, a, b));
+    assert(std::fabs(y - 450.0f) < 0.01f && std::fabs(z - 349.0f) < 0.01f);
+    assert(Class_Arm_Kinematics::Inverse(450.0f, 349.0f, 0.0f, 1.57f, a, b));
     assert(std::fabs(a) < 0.001f && std::fabs(b - 1.5707963f) < 0.001f);
     assert(!Class_Arm_Kinematics::Inverse(800.0f, 0.0f, 0, 0, a, b));
     assert(!Class_Arm_Kinematics::Inverse(NAN, 0.0f, 0, 0, a, b));
-    assert(!Class_Arm_Kinematics::Inverse(724.0f, 0.0f, 0, 0, a, b));
+    assert(!Class_Arm_Kinematics::Inverse(799.0f, 0.0f, 0, 0, a, b));
     Motor_Arm_Init();
     assert(DM_Arm_Big.Get_Fake_State().init_tx_id == 6U);
     assert(DM_Arm_Small.Get_Fake_State().init_rx_id == 0x77U);
     Class_Arm_Control arm;
     arm.Init();
     assert(arm.Set_Target_Point(1) == Arm_Result_INVALID_POINT);
-    assert(arm.Set_Target_Position(400, 324) == Arm_Result_NOT_READY);
+    assert(arm.Set_Target_Position(450, 349) == Arm_Result_NOT_READY);
     Struct_Arm_Parameter p;
     p.Calibration_Ready = true;
     p.Big_Direction = p.Small_Direction = 1.0f;
@@ -60,7 +61,7 @@ int main()
     tick += 10; arm.TIM_10ms_PeriodElapsedCallback();
     assert(arm.Get_Status() == Arm_Status_IDLE);
     Feedback(); tick += 10; arm.TIM_10ms_PeriodElapsedCallback();
-    assert(arm.Set_Target_Position(400, 324) == Arm_Result_ACCEPTED);
+    assert(arm.Set_Target_Position(450, 349) == Arm_Result_ACCEPTED);
     assert(arm.Set_Target_Position(450, 200) == Arm_Result_BUSY);
     float previous = DM_Arm_Small.Get_Control_Angle(), omega = 0.0f;
     for (int i = 0; i < 15000 && arm.Get_Status() == Arm_Status_MOVING; ++i)
@@ -92,7 +93,7 @@ int main()
     Feedback(); arm.TIM_10ms_PeriodElapsedCallback();
     assert(arm.Set_Enable(true) == Arm_Result_ACCEPTED);
     assert(std::fabs(DM_Arm_Big.Get_Control_Omega() - 0.00872665f) < 0.000001f);
-    assert(arm.Set_Target_Position(400, 324) == Arm_Result_ACCEPTED);
+    assert(arm.Set_Target_Position(450, 349) == Arm_Result_ACCEPTED);
     for (int i = 0; i < 310; ++i)
     {
         Feedback(); DM_Arm_Big.Get_Fake_State().now_omega = 0.1f;

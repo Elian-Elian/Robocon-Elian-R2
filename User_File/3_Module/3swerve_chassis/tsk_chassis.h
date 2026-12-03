@@ -7,7 +7,7 @@
  * @note 三舵轮底盘任务：回零、解算调用、DM控制及U8速度斜坡和反转保护。
  * @note Task_Init中初始化，前台每10ms更新控制并发送，100ms检查在线状态。
  * @note 常改参数在本头文件：活动轮组、DEBUG测试ID、U8加减速及回零/MIT参数。
- * @note 运动学和暂定几何见tsk_chassis_resolve；正常与DEBUG共用同一U8保护状态。
+ * @note 运动学和底盘几何见tsk_chassis_resolve；正常与DEBUG共用同一U8保护状态。
  */
 
 #ifndef TSK_CHASSIS_H
@@ -159,7 +159,7 @@ private:
         float Drive_Control_Omega = 0.0f;
         Struct_Chassis_Swerve_Drive_Control Drive{};
     } Wheel[3]{};
-    Class_Motor_VESC *const Motor[3] = {&VESC_Chassis_LF, &VESC_Chassis_RF, &VESC_Chassis_LB};
+    Class_Motor_VESC *const Motor[3] = {&VESC_Chassis_F, &VESC_Chassis_LB, &VESC_Chassis_RB};
     uint8_t Send_Wheel_Mask = 0U;
 
     // 内部函数
@@ -256,8 +256,8 @@ struct Struct_Chassis_Swerve_MIT_Limit
  */
 struct Struct_Chassis_Swerve_Config
 {
-    float Wheel_Radius = SWERVE_WHEEL_RADIUS_M;        // 暂定轮半径, m; 实测后在tsk_chassis_resolve.h修改直径
-    float Chassis_Radius = SWERVE_CHASSIS_RADIUS_M;     // 暂定轮组中心半径=正三角形边长/√3, 不是底盘外壳尺寸
+    float Wheel_Radius = SWERVE_WHEEL_RADIUS_M;        // 行走轮半径, m; 实测后在tsk_chassis_resolve.h修改直径
+    float Chassis_Radius = SWERVE_CHASSIS_RADIUS_M;     // 底盘中心到转向中心的距离，正三角形边长/√3
     float Wheel_Omega_Max = 150.79644737f;             // 最大轮速, rad/s
     float Steer_Angle_Limit = 245.0f;                  // 舵向目标软限位, rad
     float Steer_Full_Speed_Angle = 0.08726646f;        // 全速允许舵向误差, rad(5°)
@@ -400,12 +400,12 @@ private:
     static_assert(VESC_ACCEL_RPM_PER_S > 0.0f && VESC_DECEL_RPM_PER_S > 0.0f, "VESC ramp limits must be positive");
     static_assert(Swerve_Wheel_F == 0 && Swerve_Wheel_LB == 1 && Swerve_Wheel_RB == 2 && Swerve_Wheel_Number == 3, "Wheel configuration order must match Enum_Swerve_Wheel");
 
-    // 前中、左后、右后对应ID1、2、3; 保留motor_init原对象名及CAN协议配置。
+    // 前中、左后、右后对应ID1、2、3
     // 每项依次为舵向电机、行进电机、舵向方向、角度偏移(rad)、行进方向
     const Struct_Chassis_Swerve_Wheel_Config Swerve_Wheel_Config[Swerve_Wheel_Number] = {
-        {&DM_Chassis_LF, &VESC_Chassis_LF, 1.0f, 0.0f, 1.0f}, // 前中, ID1
-        {&DM_Chassis_RF, &VESC_Chassis_RF, 1.0f, 0.0f, 1.0f}, // 左后, ID2
-        {&DM_Chassis_LB, &VESC_Chassis_LB, 1.0f, 0.0f, 1.0f}, // 右后, ID3
+        {&DM_Chassis_F, &VESC_Chassis_F, 1.0f, 0.0f, 1.0f},   // 前中, ID1
+        {&DM_Chassis_LB, &VESC_Chassis_LB, 1.0f, 0.0f, 1.0f}, // 左后, ID2
+        {&DM_Chassis_RB, &VESC_Chassis_RB, 1.0f, 0.0f, 1.0f}, // 右后, ID3
     };
 
     // 解算对象: 不负责CAN通信或电机驱动

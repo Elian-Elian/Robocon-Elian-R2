@@ -24,6 +24,7 @@
 #include "2_Device/IMU/HI06/dvc_imu_hi06.h"
 #include "4_Task/tsk_motor_init/motor_init.h"
 #include "3_Module/3swerve_chassis/tsk_chassis.h"
+#include "3_Module/Lift/mod_lift_control.h"
 #include "4_Task/tsk_debug/tsk_debug.h"
 #include "4_Task/tsk_remote/tsk_remote.h"
 
@@ -51,9 +52,10 @@ struct Struct_Task_Parameter
  */
 struct Struct_Upper_Speed_Parameter
 {
+    static constexpr float Max_Translation_MPS = 16.0f; // UART7 可配置的平移速度上限，独立于 F2 挡位
     float Linear_Scale = 0.0f;          // Speed_X/Y原始整数到m/s的倍率, 由双方协议约定
     float Angular_Scale = 0.0f;         // Speed_W原始整数到rad/s的倍率, 由双方协议约定
-    float Translation_Speed_Max = 0.0f; // 允许的合平移速度, m/s, 不大于遥控极速上限
+    float Translation_Speed_Max = 0.0f; // 允许的合平移速度, m/s, 不大于 Max_Translation_MPS
     float Angular_Speed_Max = 0.0f;     // 允许的角速度幅值, rad/s, 不大于原控制上限
     uint32_t Timeout_MS = 0U;           // 控制断流超时, ms; 按实际发送周期配置, 不大于协议在线有效期
 };
@@ -127,6 +129,8 @@ private:
 
     void Update_Chassis_Command();
 
+    void Update_Lift_Command();
+
     Struct_Chassis_Command Select_Chassis_Command();
 
     // 初始化相关常量
@@ -137,6 +141,8 @@ private:
 
     Struct_Upper_Control_State Upper_Control{};
     bool Upper_Request_Active = false;            // 当前已进入上位机控制许可窗口
+    bool Lift_Key1_Pressed = false;               // 遥控功能键1(Function[0])上一周期状态
+    bool Lift_Key2_Pressed = false;               // 遥控功能键2(Function[1])上一周期状态
     uint32_t Upper_Frame_Barrier = 0U;            // 切入/重新使能前已有帧不得直接驱动
     uint32_t Upper_Invalid_Frame_Count = 0U;
     uint32_t Upper_CRC_Error_Count = 0U;

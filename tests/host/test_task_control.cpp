@@ -18,6 +18,7 @@
 #include "2_Device/Motor/Motor_VESC/dvc_motor_vesc.h"
 #include "4_Task/tsk_motor_init/motor_init.h"
 #include "3_Module/3swerve_chassis/tsk_chassis.h"
+#include "3_Module/Lift/mod_lift_control.h"
 #include "4_Task/tsk_config_and_callback/tsk_config_and_callback.h"
 #include "4_Task/tsk_debug/tsk_debug.h"
 #include "4_Task/tsk_remote/tsk_remote.h"
@@ -51,12 +52,16 @@ std::uint32_t Fake_Tick = 0U;
 GPIO_PinState Key1_Level = GPIO_PIN_SET;
 GPIO_PinState Key2_Level = GPIO_PIN_SET;
 CAN_Callback Registered_CAN1_Callback = nullptr;
+CAN_Callback Registered_CAN2_Callback = nullptr;
 CAN_Callback Registered_CAN3_Callback = nullptr;
 bool CAN1_Init_Saw_Init_Finished = true;
+bool CAN2_Init_Saw_Init_Finished = true;
 bool CAN3_Init_Saw_Init_Finished = true;
 int CAN1_Init_Sequence = 0;
+int CAN2_Init_Sequence = 0;
 int CAN3_Init_Sequence = 0;
 int CAN1_Standard_Init_Count = 0;
+int CAN2_Standard_Init_Count = 0;
 int CAN3_Extended_Init_Count = 0;
 int TIM5_Start_Sequence = 0;
 int TIM5_Start_Count = 0;
@@ -86,12 +91,16 @@ void Reset_Fakes(const std::uint32_t initial_tick = 0U)
     Key1_Level = GPIO_PIN_SET;
     Key2_Level = GPIO_PIN_SET;
     Registered_CAN1_Callback = nullptr;
+    Registered_CAN2_Callback = nullptr;
     Registered_CAN3_Callback = nullptr;
     CAN1_Init_Saw_Init_Finished = true;
+    CAN2_Init_Saw_Init_Finished = true;
     CAN3_Init_Saw_Init_Finished = true;
     CAN1_Init_Sequence = 0;
+    CAN2_Init_Sequence = 0;
     CAN3_Init_Sequence = 0;
     CAN1_Standard_Init_Count = 0;
+    CAN2_Standard_Init_Count = 0;
     CAN3_Extended_Init_Count = 0;
     TIM5_Start_Sequence = 0;
     TIM5_Start_Count = 0;
@@ -113,17 +122,23 @@ void Reset_Fakes(const std::uint32_t initial_tick = 0U)
     fake_timestamp_overflow_count = 0;
     fake_timestamp_handler = nullptr;
     fake_timestamp_now = 0U;
-    DM_Chassis_LF.Get_Fake_State() = {};
-    DM_Chassis_RF.Get_Fake_State() = {};
+    DM_Chassis_F.Get_Fake_State() = {};
     DM_Chassis_LB.Get_Fake_State() = {};
     DM_Chassis_RB.Get_Fake_State() = {};
-    VESC_Chassis_LF.Get_Fake_State() = {};
-    VESC_Chassis_RF.Get_Fake_State() = {};
+    DM_Lift_LF.Get_Fake_State() = {};
+    DM_Lift_RF.Get_Fake_State() = {};
+    DM_Lift_RB.Get_Fake_State() = {};
+    DM_Lift_LB.Get_Fake_State() = {};
+    DM_Lift_Rear_L.Get_Fake_State() = {};
+    DM_Lift_Rear_R.Get_Fake_State() = {};
+    DM_Lift_Slider.Get_Fake_State() = {};
+    VESC_Chassis_F.Get_Fake_State() = {};
     VESC_Chassis_LB.Get_Fake_State() = {};
+    VESC_Chassis_RB.Get_Fake_State() = {};
     // 正常任务测试提供有效的STATUS_1, 无反馈/掉线由底盘保护用例单独验证。
-    VESC_Chassis_LF.Get_Fake_State().status_1_valid = true;
-    VESC_Chassis_RF.Get_Fake_State().status_1_valid = true;
+    VESC_Chassis_F.Get_Fake_State().status_1_valid = true;
     VESC_Chassis_LB.Get_Fake_State().status_1_valid = true;
+    VESC_Chassis_RB.Get_Fake_State().status_1_valid = true;
     Fake_NRF24L01 = {};
     Fake_HI06 = {};
 }
@@ -167,10 +182,13 @@ void Test_Initialization_Contract()
     assert(init_finished);
     assert(fake_timestamp_handler == &htim5);
     assert(!CAN1_Init_Saw_Init_Finished);
+    assert(!CAN2_Init_Saw_Init_Finished);
     assert(!CAN3_Init_Saw_Init_Finished);
     assert(Registered_CAN1_Callback != nullptr);
+    assert(Registered_CAN2_Callback != nullptr);
     assert(Registered_CAN3_Callback != nullptr);
     assert(CAN1_Standard_Init_Count == 1);
+    assert(CAN2_Standard_Init_Count == 1);
     assert(CAN3_Extended_Init_Count == 1);
     assert(TIM5_Start_Count == 1);
     assert(Fake_HI06.Init_Count == 1);
@@ -181,20 +199,28 @@ void Test_Initialization_Contract()
     assert(UART9_Manage_Object.Callback_Function != nullptr);
     assert(UART10_Receive_Start_Count == 1);
     assert(Error_Handler_Count == 0);
-    assert(DM_Chassis_LF.Get_Fake_State().can_handler == &hfdcan1);
-    assert(DM_Chassis_RF.Get_Fake_State().can_handler == &hfdcan1);
+    assert(DM_Chassis_F.Get_Fake_State().can_handler == &hfdcan1);
     assert(DM_Chassis_LB.Get_Fake_State().can_handler == &hfdcan1);
     assert(DM_Chassis_RB.Get_Fake_State().can_handler == &hfdcan1);
-    assert(VESC_Chassis_LF.Get_Fake_State().can_handler == &hfdcan3);
-    assert(VESC_Chassis_RF.Get_Fake_State().can_handler == &hfdcan3);
+    assert(DM_Lift_LF.Get_Fake_State().can_handler == &hfdcan2);
+    assert(DM_Lift_RF.Get_Fake_State().can_handler == &hfdcan2);
+    assert(DM_Lift_RB.Get_Fake_State().can_handler == &hfdcan2);
+    assert(DM_Lift_LB.Get_Fake_State().can_handler == &hfdcan2);
+    assert(VESC_Chassis_F.Get_Fake_State().can_handler == &hfdcan3);
     assert(VESC_Chassis_LB.Get_Fake_State().can_handler == &hfdcan3);
-    assert(DM_Chassis_LF.Get_Fake_State().exit_count == 1);
-    assert(DM_Chassis_RF.Get_Fake_State().exit_count == 1);
+    assert(VESC_Chassis_RB.Get_Fake_State().can_handler == &hfdcan3);
+    assert(DM_Chassis_F.Get_Fake_State().exit_count == 1);
     assert(DM_Chassis_LB.Get_Fake_State().exit_count == 1);
     assert(DM_Chassis_RB.Get_Fake_State().exit_count == 1);
-    assert(fake_timestamp_init_sequence < DM_Chassis_LF.Get_Fake_State().init_sequence);
-    assert(DM_Chassis_LF.Get_Fake_State().set_omega_sequence < CAN1_Init_Sequence);
-    assert(CAN1_Init_Sequence < CAN3_Init_Sequence);
+    assert(DM_Lift_LF.Get_Fake_State().exit_count == 1);
+    assert(DM_Lift_RF.Get_Fake_State().exit_count == 1);
+    assert(DM_Lift_RB.Get_Fake_State().exit_count == 1);
+    assert(DM_Lift_LB.Get_Fake_State().exit_count == 1);
+    assert(!Lift_Control.Get_Enable());
+    assert(fake_timestamp_init_sequence < DM_Chassis_F.Get_Fake_State().init_sequence);
+    assert(DM_Chassis_F.Get_Fake_State().set_omega_sequence < CAN1_Init_Sequence);
+    assert(CAN1_Init_Sequence < CAN2_Init_Sequence);
+    assert(CAN2_Init_Sequence < CAN3_Init_Sequence);
     assert(CAN3_Init_Sequence < TIM5_Start_Sequence);
 }
 
@@ -235,8 +261,8 @@ void Test_UART7_Init_And_Foreground_Receive()
     assert(Upper.Get_Data().Frame_Count == 1U && Upper.Get_Data().Valid);
     assert(Upper.Get_Data().Speed_X == -32768 && Upper.Get_Data().Speed_Y == 32767 && Upper.Get_Data().Speed_W == -1000);
     assert(Remote_Chassis_Command.Speed_X == 0.0f && Remote_Chassis_Command.Speed_Y == 0.0f && Remote_Chassis_Command.Speed_W == 0.0f);
-    assert(!DM_Chassis_LF.Get_Fake_State().motor_enable);
-    assert(VESC_Chassis_LF.Get_Fake_State().control_omega == 0.0f);
+    assert(!DM_Chassis_F.Get_Fake_State().motor_enable);
+    assert(VESC_Chassis_F.Get_Fake_State().control_omega == 0.0f);
 }
 
 void Test_Upper_Print_Not_Automatic()
@@ -274,18 +300,18 @@ void Test_VESC_And_Vofa_Send_Run_Every_10ms()
     assert(UART9_Manage_Object.UART_Handler == &huart9);
     assert(UART9_Manage_Object.Callback_Function != nullptr);
     Run_At(9U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 0);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 0);
     assert(Vofa_Transmit_Count == 0);
     Run_At(10U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 1);
     assert(Vofa_Transmit_Count == 1);
     Run_At(19U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 1);
     assert(Vofa_Transmit_Count == 1);
     Run_At(20U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 2);
-    assert(VESC_Chassis_RF.Get_Fake_State().send_count == 0);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 2);
     assert(VESC_Chassis_LB.Get_Fake_State().send_count == 0);
+    assert(VESC_Chassis_RB.Get_Fake_State().send_count == 0);
     assert(Vofa_Transmit_Count == 2);
     assert(Vofa_Output.size() == 27U * sizeof(float) + sizeof(std::uint32_t));
 
@@ -293,9 +319,9 @@ void Test_VESC_And_Vofa_Send_Run_Every_10ms()
     {
         Run_At(tick);
     }
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 100);
-    assert(VESC_Chassis_RF.Get_Fake_State().send_count == 0);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 100);
     assert(VESC_Chassis_LB.Get_Fake_State().send_count == 0);
+    assert(VESC_Chassis_RB.Get_Fake_State().send_count == 0);
     assert(Vofa_Transmit_Count == 100);
 }
 
@@ -309,11 +335,11 @@ void Test_Enabled_VESC_Send_Runs_Every_10ms()
     for (int cycle = 1; cycle <= 100; ++cycle)
     {
         Advance_10ms();
-        assert(VESC_Chassis_LF.Get_Fake_State().motor_enable);
-        assert(VESC_Chassis_LF.Get_Fake_State().send_count == cycle);
+        assert(VESC_Chassis_F.Get_Fake_State().motor_enable);
+        assert(VESC_Chassis_F.Get_Fake_State().send_count == cycle);
     }
-    assert(VESC_Chassis_RF.Get_Fake_State().send_count == 0);
     assert(VESC_Chassis_LB.Get_Fake_State().send_count == 0);
+    assert(VESC_Chassis_RB.Get_Fake_State().send_count == 0);
     assert(Vofa_Transmit_Count == 100);
 }
 
@@ -322,7 +348,7 @@ void Test_Vofa_Output_Contains_VESC_Waveform_Channels()
     Reset_Fakes();
     Task_Init();
 
-    Fake_VESC_State &vesc = VESC_Chassis_LF.Get_Fake_State();
+    Fake_VESC_State &vesc = VESC_Chassis_F.Get_Fake_State();
     vesc.control_omega = 6.28318531f;
     vesc.now_omega = -3.14159265f;
     vesc.motor_current = 8.5f;
@@ -358,7 +384,7 @@ void Test_Vofa_Output_Uses_Fixed_10ms_Period_When_Feedback_Is_Invalid()
 {
     Reset_Fakes();
     Task_Init();
-    Fake_VESC_State &vesc = VESC_Chassis_LF.Get_Fake_State();
+    Fake_VESC_State &vesc = VESC_Chassis_F.Get_Fake_State();
 
     vesc.status_1_valid = true;
     vesc.status_4_valid = true;
@@ -396,7 +422,7 @@ void Test_USART9_MIT_Command_Applies_Before_Chassis_Control()
     Fake_NRF24L01.Receive_Result = 1U;
     Run_At(10U);
 
-    assert(std::fabs(DM_Chassis_LF.Get_Fake_State().k_p - 8.5f) < 0.0001f);
+    assert(std::fabs(DM_Chassis_F.Get_Fake_State().k_p - 8.5f) < 0.0001f);
 }
 
 void Test_Periodic_Output_Disables_100ms_Swerve_Print_And_Prints_IMU_Every_500ms()
@@ -412,11 +438,11 @@ void Test_Periodic_Output_Disables_100ms_Swerve_Print_And_Prints_IMU_Every_500ms
     Remote_Chassis_Command.Speed_X = 0.0f;
     Remote_Chassis_Command.Speed_Y = 1.0f;
     Remote_Chassis_Command.Speed_W = 0.0f;
-    DM_Chassis_LF.Get_Fake_State().status = Motor_DM_Status_ENABLE;
-    DM_Chassis_LF.Get_Fake_State().control_status = Motor_DM_Control_Status_ENABLE;
-    DM_Chassis_LF.Get_Fake_State().now_angle = 0.0f;
-    VESC_Chassis_LF.Get_Fake_State().status = Motor_VESC_Status_DISABLE;
-    VESC_Chassis_LF.Get_Fake_State().now_erpm = -123;
+    DM_Chassis_F.Get_Fake_State().status = Motor_DM_Status_ENABLE;
+    DM_Chassis_F.Get_Fake_State().control_status = Motor_DM_Control_Status_ENABLE;
+    DM_Chassis_F.Get_Fake_State().now_angle = 0.0f;
+    VESC_Chassis_F.Get_Fake_State().status = Motor_VESC_Status_DISABLE;
+    VESC_Chassis_F.Get_Fake_State().now_erpm = -123;
     Chassis_Set_Command({Remote_Chassis_Command.Speed_X, Remote_Chassis_Command.Speed_Y, Remote_Chassis_Command.Speed_W, true, Chassis_Command_Source_MANUAL});
     Chassis_Swerve_10ms_PeriodElapsedCallback();
 
@@ -489,38 +515,39 @@ void Test_Independent_IMU_Print_Skips_When_USART10_DMA_Is_Busy()
     assert(UART_Output.empty());
 }
 
+
 void Test_Scheduler_Wrap_And_No_Catchup_Burst()
 {
     Reset_Fakes();
     Task_Init();
     Run_At(9U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 0);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 0);
     Run_At(10U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 1);
     Run_At(100U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 2);
-    assert(VESC_Chassis_LF.Get_Fake_State().alive_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 2);
+    assert(VESC_Chassis_F.Get_Fake_State().alive_count == 1);
     Run_At(1100U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 3);
-    assert(VESC_Chassis_LF.Get_Fake_State().alive_count == 2);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 3);
-    assert(VESC_Chassis_LF.Get_Fake_State().alive_count == 2);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 3);
+    assert(VESC_Chassis_F.Get_Fake_State().alive_count == 2);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 3);
+    assert(VESC_Chassis_F.Get_Fake_State().alive_count == 2);
     assert(Vofa_Transmit_Count == 3);
 
     Reset_Fakes(std::numeric_limits<std::uint32_t>::max() - 5U);
     Task_Init();
     Run_At(3U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 0);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 0);
     assert(Vofa_Transmit_Count == 0);
     Run_At(4U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 1);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 1);
     assert(Vofa_Transmit_Count == 1);
     Run_At(13U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 1);
     assert(Vofa_Transmit_Count == 1);
     Run_At(14U);
-    assert(VESC_Chassis_LF.Get_Fake_State().send_count == 2);
+    assert(VESC_Chassis_F.Get_Fake_State().send_count == 2);
     assert(Vofa_Transmit_Count == 2);
 }
 
@@ -549,49 +576,70 @@ void Test_CAN1_And_CAN3_Routing()
         assert(state.receive_count == 0);
         assert(state.enter_count == 0 && state.exit_count == 0 && state.send_count == 0);
     }
-    assert(DM_Chassis_LF.Get_Fake_State().receive_count == 0);
+    assert(DM_Chassis_F.Get_Fake_State().receive_count == 0);
     header.Identifier = 0x11U;
     Registered_CAN1_Callback(header, buffer);
-    assert(DM_Chassis_LF.Get_Fake_State().receive_count == 1);
+    assert(DM_Chassis_F.Get_Fake_State().receive_count == 1);
     header.Identifier = 0x22U;
     Registered_CAN1_Callback(header, buffer);
-    assert(DM_Chassis_RF.Get_Fake_State().receive_count == 1);
+    assert(DM_Chassis_LB.Get_Fake_State().receive_count == 1);
     header.Identifier = 0x33U;
     Registered_CAN1_Callback(header, buffer);
-    assert(DM_Chassis_LB.Get_Fake_State().receive_count == 1);
+    assert(DM_Chassis_RB.Get_Fake_State().receive_count == 1);
     header.Identifier = 0x44U;
     Registered_CAN1_Callback(header, buffer);
-    assert(DM_Chassis_RB.Get_Fake_State().receive_count == 1);
     header.Identifier = 0x56U;
     Registered_CAN1_Callback(header, buffer);
-    assert(DM_Chassis_LF.Get_Fake_State().receive_count == 1);
+    assert(DM_Chassis_F.Get_Fake_State().receive_count == 1);
+    assert(DM_Chassis_LB.Get_Fake_State().receive_count == 1);
+    assert(DM_Chassis_RB.Get_Fake_State().receive_count == 1);
 
     header.IdType = FDCAN_EXTENDED_ID;
     header.Identifier = (9U << 8U) | 1U;
     Registered_CAN3_Callback(header, buffer);
-    assert(VESC_Chassis_LF.Get_Fake_State().receive_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().receive_count == 1);
     header.Identifier = (9U << 8U) | 2U;
     Registered_CAN3_Callback(header, buffer);
-    assert(VESC_Chassis_RF.Get_Fake_State().receive_count == 1);
+    assert(VESC_Chassis_LB.Get_Fake_State().receive_count == 1);
     header.Identifier = (16U << 8U) | 3U;
     Registered_CAN3_Callback(header, buffer);
-    assert(VESC_Chassis_LB.Get_Fake_State().receive_count == 1);
+    assert(VESC_Chassis_RB.Get_Fake_State().receive_count == 1);
     header.Identifier = (27U << 8U) | 4U;
     Registered_CAN3_Callback(header, buffer);
     header.Identifier = (9U << 8U) | 5U;
     Registered_CAN3_Callback(header, buffer);
-    assert(VESC_Chassis_LF.Get_Fake_State().receive_count == 1);
-    assert(VESC_Chassis_RF.Get_Fake_State().receive_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().receive_count == 1);
     assert(VESC_Chassis_LB.Get_Fake_State().receive_count == 1);
+    assert(VESC_Chassis_RB.Get_Fake_State().receive_count == 1);
 
     header.IdType = FDCAN_EXTENDED_ID;
     header.Identifier = 0x11U;
     Registered_CAN1_Callback(header, buffer);
-    assert(DM_Chassis_LF.Get_Fake_State().receive_count == 1);
+    assert(DM_Chassis_F.Get_Fake_State().receive_count == 1);
     header.IdType = FDCAN_STANDARD_ID;
     header.Identifier = 1U;
     Registered_CAN3_Callback(header, buffer);
-    assert(VESC_Chassis_LF.Get_Fake_State().receive_count == 1);
+    assert(VESC_Chassis_F.Get_Fake_State().receive_count == 1);
+
+    // CAN2标准帧按Master ID分发给4个4310和3个2325升降电机
+    assert(Registered_CAN2_Callback != nullptr);
+    const unsigned lift_ids[] = {
+        DM_LIFT_LF_MASTER_ID, DM_LIFT_RF_MASTER_ID, DM_LIFT_RB_MASTER_ID, DM_LIFT_LB_MASTER_ID,
+        DM_LIFT_REAR_L_MASTER_ID, DM_LIFT_REAR_R_MASTER_ID, DM_LIFT_SLIDER_MASTER_ID};
+    Class_Motor_DM_Normal *const lift_motors[] = {
+        &DM_Lift_LF, &DM_Lift_RF, &DM_Lift_RB, &DM_Lift_LB,
+        &DM_Lift_Rear_L, &DM_Lift_Rear_R, &DM_Lift_Slider};
+    for (std::size_t i = 0; i < 7U; ++i)
+    {
+        header.IdType = FDCAN_STANDARD_ID;
+        header.Identifier = lift_ids[i];
+        Registered_CAN2_Callback(header, buffer);
+        assert(lift_motors[i]->Get_Fake_State().receive_count == 1);
+    }
+    header.IdType = FDCAN_EXTENDED_ID;
+    header.Identifier = DM_LIFT_LF_MASTER_ID;
+    Registered_CAN2_Callback(header, buffer);
+    assert(DM_Lift_LF.Get_Fake_State().receive_count == 1);
 }
 
 void Test_Remote_Updates_Before_Chassis_Control()
@@ -605,25 +653,23 @@ void Test_Remote_Updates_Before_Chassis_Control()
         Fake_NRF24L01.Rx_Packet[i] = Remote_Packet[i];
     }
     Fake_NRF24L01.Receive_Result = 1U;
-    DM_Chassis_LF.Get_Fake_State().status = Motor_DM_Status_ENABLE;
-    DM_Chassis_RF.Get_Fake_State().status = Motor_DM_Status_ENABLE;
+    DM_Chassis_F.Get_Fake_State().status = Motor_DM_Status_ENABLE;
     DM_Chassis_LB.Get_Fake_State().status = Motor_DM_Status_ENABLE;
     DM_Chassis_RB.Get_Fake_State().status = Motor_DM_Status_ENABLE;
-    VESC_Chassis_LF.Get_Fake_State().status = Motor_VESC_Status_ENABLE;
-    VESC_Chassis_RF.Get_Fake_State().status = Motor_VESC_Status_ENABLE;
+    VESC_Chassis_F.Get_Fake_State().status = Motor_VESC_Status_ENABLE;
     VESC_Chassis_LB.Get_Fake_State().status = Motor_VESC_Status_ENABLE;
+    VESC_Chassis_RB.Get_Fake_State().status = Motor_VESC_Status_ENABLE;
     Run_At(10U);
 
     assert(Remote_Chassis_Command.Online == 1U);
     assert(Remote_Chassis_Command.Mode == 2U);
-    assert(DM_Chassis_LF.Get_Fake_State().motor_enable);
-    assert(!DM_Chassis_RF.Get_Fake_State().motor_enable);
+    assert(DM_Chassis_F.Get_Fake_State().motor_enable);
     assert(!DM_Chassis_LB.Get_Fake_State().motor_enable);
     assert(!DM_Chassis_RB.Get_Fake_State().motor_enable);
-    assert(VESC_Chassis_LF.Get_Fake_State().motor_enable);
-    assert(!VESC_Chassis_RF.Get_Fake_State().motor_enable);
+    assert(VESC_Chassis_F.Get_Fake_State().motor_enable);
     assert(!VESC_Chassis_LB.Get_Fake_State().motor_enable);
-    assert(DM_Chassis_LF.Get_Fake_State().control_omega == 0.0f);
+    assert(!VESC_Chassis_RB.Get_Fake_State().motor_enable);
+    assert(DM_Chassis_F.Get_Fake_State().control_omega == 0.0f);
     // 行进轮速度需要等待舵向对准，本测试只验证遥控命令先于底盘控制更新以及电机使能状态。
     // 舵向误差门控和VESC速度输出由底盘任务的独立测试覆盖。
 }
@@ -745,6 +791,13 @@ void CAN_Init(FDCAN_HandleTypeDef *hfdcan, const CAN_Callback callback_function)
         CAN1_Init_Sequence = ++fake_sequence;
         ++CAN1_Standard_Init_Count;
     }
+    else if (hfdcan == &hfdcan2)
+    {
+        Registered_CAN2_Callback = callback_function;
+        CAN2_Init_Saw_Init_Finished = init_finished;
+        CAN2_Init_Sequence = ++fake_sequence;
+        ++CAN2_Standard_Init_Count;
+    }
     else
     {
         assert(false && "CAN3必须使用扩展帧初始化");
@@ -805,9 +858,9 @@ static void Assert_Command_Disabled()
 {
     const auto &command = Upper_Get_Control_State().Command;
     assert(!command.Motor_Enable && command.Speed_X == 0.0f && command.Speed_Y == 0.0f && command.Speed_W == 0.0f);
-    assert(!DM_Chassis_LF.Get_Fake_State().motor_enable);
-    assert(!VESC_Chassis_LF.Get_Fake_State().motor_enable);
-    assert(VESC_Chassis_LF.Get_Fake_State().control_omega == 0.0f);
+    assert(!DM_Chassis_F.Get_Fake_State().motor_enable);
+    assert(!VESC_Chassis_F.Get_Fake_State().motor_enable);
+    assert(VESC_Chassis_F.Get_Fake_State().control_omega == 0.0f);
 }
 
 static void Begin_Upper_Control(uint32_t tick = 0U)
@@ -879,13 +932,13 @@ static void Test_Upper_Reaches_Original_Drive_And_Timeout_Locks()
     Begin_Upper_Control();
     for (uint32_t i = 0U; i < 40U; i++)
     {
-        auto &dm = DM_Chassis_LF.Get_Fake_State();
+        auto &dm = DM_Chassis_F.Get_Fake_State();
         dm.total_angle_initialized = true; dm.now_total_angle = 0.0f; dm.now_omega = 0.0f; dm.rx_update_count++;
         Feed_Upper_Speed(0, 1000, 0); Advance_10ms();
     }
     assert(Chassis_Get_Swerve_Ready());
-    assert(VESC_Chassis_LF.Get_Fake_State().control_omega > 0.0f);
-    assert(!VESC_Chassis_RF.Get_Fake_State().motor_enable && !VESC_Chassis_LB.Get_Fake_State().motor_enable);
+    assert(VESC_Chassis_F.Get_Fake_State().control_omega > 0.0f);
+    assert(!VESC_Chassis_LB.Get_Fake_State().motor_enable && !VESC_Chassis_RB.Get_Fake_State().motor_enable);
     for (uint32_t i = 0U; i < 8U; i++) { Advance_10ms(); }
     assert(Upper_Get_Control_State().Status == Upper_Control_Status_RUNNING);
     Advance_10ms();
@@ -894,7 +947,7 @@ static void Test_Upper_Reaches_Original_Drive_And_Timeout_Locks()
     Feed_Upper_Speed(0, 1000, 0); Advance_10ms(); Assert_Command_Disabled();
     Remote_Packet[25] = 0x06U; Advance_10ms(); // 人工可接管, 不清除上位机故障。
     assert(Upper_Get_Control_State().Command.Source == Chassis_Command_Source_MANUAL);
-    assert(DM_Chassis_LF.Get_Fake_State().motor_enable);
+    assert(DM_Chassis_F.Get_Fake_State().motor_enable);
     Remote_Packet[25] = 0x07U; Feed_Upper_Speed(0, 1000, 0); Advance_10ms();
     Assert_Command_Disabled();
     assert(Upper_Get_Control_State().Fault == Upper_Control_Fault_TIMEOUT);
@@ -992,7 +1045,7 @@ static void Test_Page_Control_Ownership()
     Feed_Upper_Speed(0, 1000, 0); Advance_10ms();
     Remote_Packet[25] = 0x06U; Advance_10ms();
     assert(Upper_Get_Control_State().Command.Source == Chassis_Command_Source_MANUAL);
-    assert(DM_Chassis_LF.Get_Fake_State().motor_enable);
+    assert(DM_Chassis_F.Get_Fake_State().motor_enable);
     Set_Remote_Function(0U, true); Set_Remote_Function(1U, true); Advance_10ms();
     assert(Upper_Get_Control_State().Command.Source == Chassis_Command_Source_MANUAL);
     Remote_Packet[25] = 0x07U; Advance_10ms(); Assert_Command_Disabled();
@@ -1009,57 +1062,63 @@ static void Test_Page_Control_Ownership()
     Remote_Packet[25] = 0x05U; Advance_10ms();
     assert(Upper_Get_Control_State().Command.Source == Chassis_Command_Source_DEBUG_U8);
     assert(Upper_Get_Control_State().Command.Motor_Enable);
-    assert(!DM_Chassis_LF.Get_Motor_Enable());
-    assert(VESC_Chassis_LF.Get_Motor_Enable());
+    assert(!DM_Chassis_F.Get_Motor_Enable());
+    assert(VESC_Chassis_F.Get_Motor_Enable());
     Remote_Packet[25] = 0x04U; Advance_10ms(); Assert_Command_Disabled();
 }
 
-static void Test_Debug_U8_Works_Through_Real_Remote_And_Task_Selection()
+static void Set_Remote_Sticks(uint16_t right_y, uint16_t right_x, uint16_t left_x)
 {
-    Reset_Fakes(); Task_Init();
-    Keep_Remote_Alive = true; Remote_Packet[25] = 0x05U;
+    const uint16_t sticks[] = {right_y, right_x, 1000U, left_x};
     std::memset(Remote_Packet + 1U, 0, 22U);
     for (uint8_t channel = 0U; channel < 16U; channel++)
     {
-        const uint16_t value = channel <= 1U ? 1800U : (channel == 3U ? 200U : 1000U);
+        const uint16_t value = channel < 4U ? sticks[channel] : 1000U;
         for (uint8_t bit = 0U; bit < 11U; bit++)
         {
             const uint16_t index = channel * 11U + bit;
             if ((value & (1U << bit)) != 0U) { Remote_Packet[1U + index / 8U] |= 1U << (index % 8U); }
         }
     }
+}
+
+static void Test_Debug_U8_Works_Through_Real_Remote_And_Task_Selection()
+{
+    Reset_Fakes(); Task_Init();
+    Keep_Remote_Alive = true; Remote_Packet[25] = 0x05U;
+    Set_Remote_Sticks(1800U, 1800U, 200U);
     Advance_10ms();
     const auto &command = Upper_Get_Control_State().Command;
     assert(command.Source == Chassis_Command_Source_DEBUG_U8 && command.Motor_Enable);
-    assert(command.Speed_X == 0.0f && command.Speed_Y == 16.0f && command.Speed_W == 0.0f);
+    assert(command.Speed_X == 0.0f && command.Speed_Y == 7.5f && command.Speed_W == 0.0f);
     assert(!Upper_Get_Control_State().Configured); // DEBUG不要求上位机配置或定位。
     for (int i = 0; i < 160; i++) { Advance_10ms(); }
-    assert(std::fabs(VESC_Chassis_LF.Get_Control_Omega() - 150.79644737f) < 0.002f);
-    assert(!VESC_Chassis_LF.Get_Status_4_Valid()); // 速度测试不要求位置反馈。
+    assert(std::fabs(VESC_Chassis_F.Get_Control_Omega() - 7.5f / SWERVE_WHEEL_RADIUS_M) < 0.002f);
+    assert(!VESC_Chassis_F.Get_Status_4_Valid()); // 速度测试不要求位置反馈。
     for (uint8_t key = 0U; key < 9U; key++)
     {
         Set_Remote_Function(key, true); Advance_10ms();
-        assert(VESC_Chassis_LF.Get_Control_Method() == Motor_VESC_Control_Method_RPM);
-        assert(std::fabs(VESC_Chassis_LF.Get_Control_Omega() - 150.79644737f) < 0.002f);
+        assert(VESC_Chassis_F.Get_Control_Method() == Motor_VESC_Control_Method_RPM);
+        assert(std::fabs(VESC_Chassis_F.Get_Control_Omega() - 7.5f / SWERVE_WHEEL_RADIUS_M) < 0.002f);
         Set_Remote_Function(key, false); Advance_10ms();
     }
-    assert(!VESC_Chassis_RF.Get_Motor_Enable() && !VESC_Chassis_LB.Get_Motor_Enable());
-    for (auto *motor : {&DM_Chassis_LF, &DM_Chassis_RF, &DM_Chassis_LB, &DM_Chassis_RB})
+    assert(!VESC_Chassis_LB.Get_Motor_Enable() && !VESC_Chassis_RB.Get_Motor_Enable());
+    for (auto *motor : {&DM_Chassis_F, &DM_Chassis_LB, &DM_Chassis_RB})
     {
         assert(!motor->Get_Motor_Enable());
         assert(motor->Get_Fake_State().enter_count == 0 && motor->Get_Fake_State().send_count == 0);
     }
     Remote_Packet[25] = 0x01U; Advance_10ms(); Assert_Command_Disabled();
     Remote_Packet[25] = 0x05U; Advance_10ms();
-    assert(VESC_Chassis_LF.Get_Control_Omega() > 0.0f);
+    assert(VESC_Chassis_F.Get_Control_Omega() > 0.0f);
     Keep_Remote_Alive = false;
     for (int i = 0; i < 100; i++) { Advance_10ms(); }
     Assert_Command_Disabled();
     Keep_Remote_Alive = true; Remote_Packet[25] = 0x06U; Advance_10ms();
     assert(Upper_Get_Control_State().Command.Source == Chassis_Command_Source_MANUAL);
-    assert(DM_Chassis_LF.Get_Motor_Enable());
+    assert(DM_Chassis_F.Get_Motor_Enable());
     assert(!Chassis_Get_Swerve_Ready());
-    assert(VESC_Chassis_LF.Get_Control_Omega() == 0.0f); // 返回正常底盘必须重新回零。
+    assert(VESC_Chassis_F.Get_Control_Omega() == 0.0f); // 返回正常底盘必须重新回零。
     Remote_Packet[25] = 0x07U; Advance_10ms(); Assert_Command_Disabled();
 }
 
@@ -1067,10 +1126,11 @@ static void Test_Only_ID1_Feedback_Allows_Manual_Drive()
 {
     Reset_Fakes(); Task_Init();
     Keep_Remote_Alive = true; Remote_Packet[25] = 0x06U;
+    Set_Remote_Sticks(1200U, 1000U, 1000U); // 纯前进，舵向反馈 0 rad 与车轮目标对齐。
     Advance_10ms();
     for (int i = 0; i < 40; i++)
     {
-        auto &state = DM_Chassis_LF.Get_Fake_State();
+        auto &state = DM_Chassis_F.Get_Fake_State();
         state.total_angle_initialized = true;
         state.now_total_angle = 0.0f; state.now_omega = 0.0f; state.rx_update_count++;
         Advance_10ms();
@@ -1079,15 +1139,15 @@ static void Test_Only_ID1_Feedback_Allows_Manual_Drive()
     assert(Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Homing_Status == Chassis_Swerve_Homing_Status_READY);
     assert(Chassis_Swerve_Diagnostic[Swerve_Wheel_LB].Steer_Homing_Status == Chassis_Swerve_Homing_Status_DISABLED);
     assert(Chassis_Swerve_Diagnostic[Swerve_Wheel_RB].Steer_Homing_Status == Chassis_Swerve_Homing_Status_DISABLED);
-    assert(std::fabs(VESC_Chassis_LF.Get_Fake_State().control_omega) > 0.0f);
-    for (auto *motor : {&DM_Chassis_RF, &DM_Chassis_LB})
+    assert(std::fabs(VESC_Chassis_F.Get_Fake_State().control_omega) > 0.0f);
+    for (auto *motor : {&DM_Chassis_LB, &DM_Chassis_RB})
     {
         assert(!motor->Get_Fake_State().motor_enable);
         assert(motor->Get_Fake_State().enter_count == 0);
         assert(motor->Get_Fake_State().send_count == 0);
         assert(motor->Get_Fake_State().alive_count == 0);
     }
-    for (auto *motor : {&VESC_Chassis_RF, &VESC_Chassis_LB})
+    for (auto *motor : {&VESC_Chassis_LB, &VESC_Chassis_RB})
     {
         assert(!motor->Get_Fake_State().motor_enable);
         assert(motor->Get_Fake_State().send_count == 0);
@@ -1095,15 +1155,139 @@ static void Test_Only_ID1_Feedback_Allows_Manual_Drive()
         assert(motor->Get_Fake_State().control_omega == 0.0f);
     }
     Remote_Packet[25] = 0x02U; Advance_10ms();
-    assert(!DM_Chassis_LF.Get_Fake_State().motor_enable);
-    assert(!VESC_Chassis_LF.Get_Fake_State().motor_enable);
-    assert(VESC_Chassis_LF.Get_Fake_State().control_omega == 0.0f);
+    assert(!DM_Chassis_F.Get_Fake_State().motor_enable);
+    assert(!VESC_Chassis_F.Get_Fake_State().motor_enable);
+    assert(VESC_Chassis_F.Get_Fake_State().control_omega == 0.0f);
+}
+
+static void Push_4310_Height_Feedback(float height_m, float now_omega = 0.0f)
+{
+    const Enum_Lift_Column cols[4] = {Lift_Column_LF, Lift_Column_RF, Lift_Column_RB, Lift_Column_LB};
+    Class_Motor_DM_Normal *const motors[4] = {&DM_Lift_LF, &DM_Lift_RF, &DM_Lift_RB, &DM_Lift_LB};
+    for (uint8_t i = 0U; i < 4U; ++i)
+    {
+        auto &st = motors[i]->Get_Fake_State();
+        st.status = Motor_DM_Status_ENABLE;
+        st.control_status = Motor_DM_Control_Status_ENABLE;
+        st.total_angle_initialized = true;
+        st.now_total_angle = Lift_Control.Height_To_Motor_Angle(cols[i], height_m);
+        st.now_omega = now_omega;
+        ++st.rx_update_count;
+    }
+}
+
+static void Test_Lift_Auto_Zero_On_Enable_And_Debug_Buttons()
+{
+    Reset_Fakes();
+    Task_Init();
+    assert(!Lift_Control.Get_Enable());
+
+    // 遥控在线但总使能关闭 -> 保持失能
+    Keep_Remote_Alive = true;
+    Remote_Packet[25] = 0x02U;
+    Advance_10ms();
+    assert(!Lift_Control.Get_Enable());
+    assert(!DM_Lift_LF.Get_Motor_Enable());
+
+    // 与DM6220一致：遥控在MANUAL打开总使能 -> 立即使能4个4310并自动回到0点(0.00m)
+    Remote_Packet[25] = 0x06U;
+    Advance_10ms();
+    assert(Lift_Control.Get_Enable());
+    assert(DM_Lift_LF.Get_Motor_Enable() && DM_Lift_RF.Get_Motor_Enable() && DM_Lift_RB.Get_Motor_Enable() && DM_Lift_LB.Get_Motor_Enable());
+    assert(DM_Lift_LF.Get_Control_Omega() == 0.0f);
+    assert(!DM_Lift_Rear_L.Get_Motor_Enable() && !DM_Lift_Rear_R.Get_Motor_Enable() && !DM_Lift_Slider.Get_Motor_Enable());
+    assert(DM_Lift_Rear_L.Get_Fake_State().enter_count == 0 && DM_Lift_Slider.Get_Fake_State().enter_count == 0);
+
+    // 收到偏离零点反馈 -> 指令目标自动回到0点(0.00m / 0rad)
+    Push_4310_Height_Feedback(0.04f);
+    Advance_10ms();
+    assert(!Lift_Control.Is_Ready());
+    assert(std::fabs(DM_Lift_LF.Get_Control_Angle()) < 1e-4f);
+    assert(std::fabs(DM_Lift_RF.Get_Control_Angle()) < 1e-4f);
+    assert(std::fabs(DM_Lift_LF.Get_Control_Omega() - LIFT_INIT_OMEGA_RAD_S) < 1e-4f);
+
+    // 稳定回到0点后就绪
+    for (uint8_t i = 0U; i < LIFT_INIT_STABLE_CYCLES; ++i)
+    {
+        Push_4310_Height_Feedback(0.00f, 0.0f);
+        Advance_10ms();
+    }
+    assert(Lift_Control.Is_Ready());
+
+    // 非DEBUG模式下按功能键1/2不触发杆抬升或底盘抬升
+    Set_Remote_Function(0U, true);
+    Push_4310_Height_Feedback(0.00f, 0.0f);
+    Advance_10ms();
+    assert(std::fabs(Lift_Control.Get_Column_Target_Height(Lift_Column_LF)) < 1e-4f);
+    Set_Remote_Function(0U, false);
+    Push_4310_Height_Feedback(0.00f, 0.0f);
+    Advance_10ms();
+
+    // 进入DEBUG模式：默认仍保持0点
+    Remote_Packet[25] = 0x05U;
+    Push_4310_Height_Feedback(0.00f, 0.0f);
+    Advance_10ms();
+    assert(Lift_Control.Is_Ready());
+    assert(std::fabs(Lift_Control.Get_Column_Target_Height(Lift_Column_LF)) < 1e-4f);
+
+    // DEBUG按下按键1(Function[0]) -> 杆抬升4cm(+0.04m)，松开后保持
+    Set_Remote_Function(0U, true);
+    Push_4310_Height_Feedback(0.00f, 0.0f);
+    Advance_10ms();
+    const float rod_4cm_rad = LIFT_ROD_LIFT_HEIGHT_M / LIFT_GEAR_PITCH_RADIUS_M;
+    assert(std::fabs(Lift_Control.Get_Column_Target_Height(Lift_Column_LF) - 0.04f) < 1e-4f);
+    assert(std::fabs(DM_Lift_LF.Get_Control_Angle() - rod_4cm_rad) < 1e-4f);
+    assert(std::fabs(DM_Lift_RF.Get_Control_Angle() - (-rod_4cm_rad)) < 1e-4f);
+    Set_Remote_Function(0U, false);
+    Push_4310_Height_Feedback(0.04f, 0.0f);
+    Advance_10ms();
+    assert(std::fabs(Lift_Control.Get_Column_Target_Height(Lift_Column_LF) - 0.04f) < 1e-4f);
+
+    // DEBUG按下按键2(Function[1]) -> 底盘抬升35cm(柱子下伸-0.35m，与按键1相反方向)，松开后保持
+    Set_Remote_Function(1U, true);
+    Push_4310_Height_Feedback(0.04f, 0.0f);
+    Advance_10ms();
+    const float chassis_35cm_rad = LIFT_CHASSIS_LIFT_HEIGHT_M / LIFT_GEAR_PITCH_RADIUS_M;
+    assert(std::fabs(Lift_Control.Get_Column_Target_Height(Lift_Column_LF) - (-0.35f)) < 1e-4f);
+    assert(std::fabs(DM_Lift_LF.Get_Control_Angle() - (-chassis_35cm_rad)) < 1e-4f);
+    assert(std::fabs(DM_Lift_RF.Get_Control_Angle() - chassis_35cm_rad) < 1e-4f);
+    Set_Remote_Function(1U, false);
+    Push_4310_Height_Feedback(-0.35f, 0.0f);
+    Advance_10ms();
+    assert(std::fabs(Lift_Control.Get_Column_Target_Height(Lift_Column_LF) - (-0.35f)) < 1e-4f);
+
+    // 切出DEBUG但仍开总使能 -> 自动回到0点
+    Remote_Packet[25] = 0x06U;
+    Push_4310_Height_Feedback(-0.35f, 0.0f);
+    Advance_10ms();
+    assert(std::fabs(Lift_Control.Get_Column_Target_Height(Lift_Column_LF)) < 1e-4f);
+    assert(std::fabs(DM_Lift_LF.Get_Control_Angle()) < 1e-4f);
+
+    // 关闭总使能 -> 立即失能四柱
+    Remote_Packet[25] = 0x02U;
+    Advance_10ms();
+    assert(!Lift_Control.Get_Enable());
+    assert(!DM_Lift_LF.Get_Motor_Enable() && !DM_Lift_RF.Get_Motor_Enable() && !DM_Lift_RB.Get_Motor_Enable() && !DM_Lift_LB.Get_Motor_Enable());
+    assert(DM_Lift_LF.Get_Control_Omega() == 0.0f);
+
+    // 重新开启总使能后遥控掉线 -> 立即失能
+    Remote_Packet[25] = 0x05U;
+    Advance_10ms();
+    assert(Lift_Control.Get_Enable());
+    Keep_Remote_Alive = false;
+    for (uint8_t i = 0U; i < 100U; ++i)
+    {
+        Advance_10ms();
+    }
+    assert(!Lift_Control.Get_Enable());
+    assert(!DM_Lift_LF.Get_Motor_Enable() && !DM_Lift_LB.Get_Motor_Enable());
 }
 
 int main()
 {
     Reset_Fakes(); Task_Init();
     assert(Upper.Get_CRC_Check_Enable()); // 上位机将参与运动控制, 任务入口必须启用CRC。
+    Test_Lift_Auto_Zero_On_Enable_And_Debug_Buttons();
     Test_Debug_U8_Works_Through_Real_Remote_And_Task_Selection();
     Test_Only_ID1_Feedback_Allows_Manual_Drive();
     Test_Upper_Batch_Stale_Data_And_Reconfigure_Lock();

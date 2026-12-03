@@ -6,7 +6,7 @@
  *
  * @note 三舵轮运动学：车体速度转换为各轮舵向角度和行进角速度。
  * @note tsk_chassis设置VX/VY/W和实际舵角后调用Calculate，再读取轮组目标。
- * @note X向右、Y向前、W逆时针；轮径和正三角形边长在本头文件修改，当前仍为暂定值。
+ * @note X向右、Y向前、W逆时针；轮径和正三角形边长在本头文件修改。
  * @note 本文件只计算，不发送CAN，不负责回零或电机使能。
  */
 
@@ -19,10 +19,10 @@
 
 /* Exported macros -----------------------------------------------------------*/
 
-// 几何仍为暂定值, 并非实测尺寸。实测后只改轮径和三轮中心正三角形边长。
-#define SWERVE_WHEEL_DIAMETER_M 0.200f
+// 2027R2美杜莎总装图纸尺寸，单位 m。轮径取包胶外径，后续可按带载滚动距离标定。
+#define SWERVE_WHEEL_DIAMETER_M 0.104f
 #define SWERVE_WHEEL_RADIUS_M (SWERVE_WHEEL_DIAMETER_M / 2.0f)
-#define SWERVE_CHASSIS_SIDE_LENGTH_M 0.450f
+#define SWERVE_CHASSIS_SIDE_LENGTH_M 0.350f
 #define SWERVE_CHASSIS_RADIUS_M (SWERVE_CHASSIS_SIDE_LENGTH_M / 1.73205080757f)
 
 /* Exported types ------------------------------------------------------------*/

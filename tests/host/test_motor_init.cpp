@@ -3,6 +3,7 @@
 #include "fdcan.h"
 
 FDCAN_HandleTypeDef hfdcan1{FDCAN1};
+FDCAN_HandleTypeDef hfdcan2{FDCAN2};
 FDCAN_HandleTypeDef hfdcan3{FDCAN3};
 int fake_sequence = 0;
 
@@ -44,33 +45,31 @@ void Assert_VESC_Motor(const Class_Motor_VESC &motor, const std::uint8_t vesc_id
     assert(state.control_omega == 0.0f);
 }
 
-void Test_Four_DM6220_Initialization_Contract()
+void Test_Three_DM6220_Initialization_Contract()
 {
     fake_sequence = 0;
     Fake_DM_Init_Count = 0U;
     Fake_VESC_Init_Count = 0U;
     Motor_Init();
-    assert(Fake_VESC_Init_Count == 3U); // 只初始化ID1~3, 不再保留ID4 U8。
-    assert(Fake_DM_Init_Count == 4U); // 默认启动只初始化四台底盘DM
+    assert(Fake_VESC_Init_Count == 3U); // 只初始化ID1~3。
+    assert(Fake_DM_Init_Count == 3U); // 三舵轮底盘只初始化三台DM6220
 
-    assert(DM_CHASSIS_LF_MASTER_ID == 0x11U);
-    assert(DM_CHASSIS_RF_MASTER_ID == 0x22U);
-    assert(DM_CHASSIS_LB_MASTER_ID == 0x33U);
-    assert(DM_CHASSIS_RB_MASTER_ID == 0x44U);
-    Assert_Swerve_Motor(DM_Chassis_LF, 0x11U, 0x01U);
-    Assert_Swerve_Motor(DM_Chassis_RF, 0x22U, 0x02U);
-    Assert_Swerve_Motor(DM_Chassis_LB, 0x33U, 0x03U);
-    Assert_Swerve_Motor(DM_Chassis_RB, 0x44U, 0x04U);
+    assert(DM_CHASSIS_F_MASTER_ID == 0x11U);
+    assert(DM_CHASSIS_LB_MASTER_ID == 0x22U);
+    assert(DM_CHASSIS_RB_MASTER_ID == 0x33U);
+    Assert_Swerve_Motor(DM_Chassis_F, 0x11U, 0x01U);
+    Assert_Swerve_Motor(DM_Chassis_LB, 0x22U, 0x02U);
+    Assert_Swerve_Motor(DM_Chassis_RB, 0x33U, 0x03U);
 
-    Assert_VESC_Motor(VESC_Chassis_LF, 1U);
-    Assert_VESC_Motor(VESC_Chassis_RF, 2U);
-    Assert_VESC_Motor(VESC_Chassis_LB, 3U);
+    Assert_VESC_Motor(VESC_Chassis_F, 1U);
+    Assert_VESC_Motor(VESC_Chassis_LB, 2U);
+    Assert_VESC_Motor(VESC_Chassis_RB, 3U);
 }
 
 }
 
 int main()
 {
-    Test_Four_DM6220_Initialization_Contract();
+    Test_Three_DM6220_Initialization_Contract();
     return 0;
 }

@@ -46,6 +46,8 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
+    User_File/3_Module/Gripper/mod_gripper_control.cpp
+    User_File/3_Module/Lift/mod_lift_control.cpp
     User_File/3_Module/Arm/mod_arm_kinematics.cpp
     User_File/3_Module/Arm/mod_arm_control.cpp
     User_File/1_Middleware/Algorithm/Basic/alg_basic.cpp

@@ -3,11 +3,11 @@
 STM32H723ZGT6裸机三舵轮工程，使用CubeMX、CMake及VS Code STM32Cube工具链。
 
 - 当前仅启用前中ID1轮组：DM6220舵向电机 ×1、U8 KV100行进电机 ×1、VESC电调 ×1；IMU为超核HI06 ×1。ID2/3绑定保留。
-- 遥控总使能开启后，MANUAL使用摇杆驾驶，AUTOMATIC使用上位机车体速度，功能键不切换控制权。F2平移四挡上限4/8/12/16m/s，F1独立控制旋转挡位，速度适配均在R2完成。
+- 遥控总使能开启后，MANUAL使用摇杆驾驶，AUTOMATIC使用上位机车体速度，功能键不切换控制权。F2 平移四挡满杆合速度为 2/4/6/7.5 m/s（四挡半杆 4 m/s，末段平滑升至 7.5 m/s），F1独立控制旋转挡位，速度适配均在R2完成。
 - DEBUG使用右摇杆Y独立测试U8，DM保持失能，无需舵向回零；其余摇杆及功能键不控制U8。在[底盘与U8测试参数](D:/27Robocon/Robocon-Elian-R2/User_File/3_Module/3swerve_chassis/tsk_chassis.h)修改U8_TEST_MOTOR_IDS列表，例如{1U}、{2U}、{1U, 2U}或{1U, 2U, 3U}，重新编译烧录生效，默认ID1。速度测试沿用正常限速、F2挡位、斜坡与反转保护。
 - 上位机负责定位、跑点及比赛流程；STM32保留速度接收、三舵轮解算、回零和电机保护。UART7保留32字节接收布局，生产入口启用CRC；速度缩放、限速和超时默认未配置，因此AUTOMATIC保持失能。
 - 接入上位机时，在总使能关闭、电机失能的前台调用Upper_Configure_Speed，显式配置缩放、限速和超时。车体系X向右、Y向前，单位m/s；W逆时针为正，单位rad/s。参数见[速度接口](D:/27Robocon/Robocon-Elian-R2/User_File/4_Task/tsk_config_and_callback/tsk_config_and_callback.h)，字段见[UART7协议](D:/27Robocon/Robocon-Elian-R2/User_File/1_Middleware/Protocol/pro_upper/pro_upper.h)。
-- 轮径和底盘尺寸尚未实测，暂用轮径0.200m、轮组中心正三角形边长0.450m。实测后修改[几何参数](D:/27Robocon/Robocon-Elian-R2/User_File/3_Module/3swerve_chassis/tsk_chassis_resolve.h)。当前活动轮组掩码为0x01，三组接齐后在[底盘任务参数](D:/27Robocon/Robocon-Elian-R2/User_File/3_Module/3swerve_chassis/tsk_chassis.h)改为0x07。
+- 按新版总装图，包胶轮外径为 0.104 m，三组舵轮转向中心的正三角形边长为 0.350 m。带载实测后可校准[几何参数](D:/27Robocon/Robocon-Elian-R2/User_File/3_Module/3swerve_chassis/tsk_chassis_resolve.h)。当前活动轮组掩码为0x01，三组接齐后在[底盘任务参数](D:/27Robocon/Robocon-Elian-R2/User_File/3_Module/3swerve_chassis/tsk_chassis.h)改为0x07。
 - UART9输出VOFA共27通道，周期10ms；DEBUG自动观察所选ID列表中的第一台，I0～I7仍为转速和电气量，I24为U8状态（0运行/1减零/2等待/3反馈丢失/4超时/5停稳），I25为新低速反馈数，I26为控制模式（0RPM/1零电流释放/2制动电流）。USART10每100ms正常打印SW诊断，DEBUG改为U8诊断，包含全部所选ID的目标/实际机械rpm、转速误差、反馈有效性及驱动保护码；无效反馈显示nan。当前正常底盘ID1行进须home=3,0,0且转速反馈有效。
 - 遥控离线或撤销许可时清零失能。上位机坏帧、超速、断流以及行进反转保护故障按各自路径锁定；在线遥控关闭总使能确认故障后才可重新使能。保留VESC回充上限0A，反转等待零电流不代表主动刹停。
 

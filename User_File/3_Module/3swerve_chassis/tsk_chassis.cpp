@@ -7,7 +7,7 @@
  * @note 三舵轮底盘任务：回零、解算调用、DM控制及U8速度斜坡和反转保护。
  * @note Task_Init中初始化，前台每10ms更新控制并发送，100ms检查在线状态。
  * @note 常改参数在同名头文件：活动轮组、DEBUG测试ID、U8加减速及回零/MIT参数。
- * @note 运动学和暂定几何见tsk_chassis_resolve；正常与DEBUG共用同一U8保护状态。
+ * @note 运动学和底盘几何见tsk_chassis_resolve；正常与DEBUG共用同一U8保护状态。
  */
 
 /* Includes ------------------------------------------------------------------*/
@@ -460,11 +460,11 @@ void Class_Chassis_Control::Swerve_Motor_Disable(bool Reset_Drive_State)
 }
 
 /**
- * @brief 独立U8测试时, 四台DM均失能, 返回正常底盘后重新回零
+ * @brief 独立U8测试时, 三台DM均失能, 返回正常底盘后重新回零
  */
 void Class_Chassis_Control::Swerve_Steer_Motor_Disable()
 {
-    for (uint8_t i = 0U; i < 3U; i++)
+    for (uint8_t i = 0U; i < Swerve_Wheel_Number; i++)
     {
         auto *motor = Swerve_Get_Steer_Motor(static_cast<Enum_Swerve_Wheel>(i));
         motor->Set_Control_Angle(0.0f);
@@ -475,10 +475,6 @@ void Class_Chassis_Control::Swerve_Steer_Motor_Disable()
             motor->CAN_Send_Exit();
         }
         Swerve_Wheel_Control[i].Homing = {};
-    }
-    if (DM_Chassis_RB.Get_Motor_Enable())
-    {
-        DM_Chassis_RB.CAN_Send_Exit();
     }
 }
 
@@ -949,13 +945,13 @@ uint8_t Class_U8_Test::Get_Motor_Mask() const
         uint8_t bit = 0U;
         switch (id)
         {
-        case VESC_CHASSIS_LF_ID:
+        case VESC_CHASSIS_F_ID:
             bit = 1U << Swerve_Wheel_F;
             break;
-        case VESC_CHASSIS_RF_ID:
+        case VESC_CHASSIS_LB_ID:
             bit = 1U << Swerve_Wheel_LB;
             break;
-        case VESC_CHASSIS_LB_ID:
+        case VESC_CHASSIS_RB_ID:
             bit = 1U << Swerve_Wheel_RB;
             break;
         default:

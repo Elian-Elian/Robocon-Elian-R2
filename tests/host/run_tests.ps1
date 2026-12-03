@@ -6,9 +6,13 @@ try {
     New-Item -ItemType Directory -Force build/host | Out-Null
     $chassis = @('3_Module/3swerve_chassis/tsk_chassis.cpp','4_Task/tsk_motor_init/motor_init.cpp','3_Module/3swerve_chassis/tsk_chassis_resolve.cpp')
     $arm = @('3_Module/Arm/mod_arm_kinematics.cpp','3_Module/Arm/mod_arm_control.cpp')
+    $gripper = @('3_Module/Gripper/mod_gripper_control.cpp')
+    $lift = @('3_Module/Lift/mod_lift_control.cpp')
     $debug = @('4_Task/tsk_debug/tsk_debug.cpp','2_Device/Plotter/Vofa/dvc_vofa.cpp','1_Middleware/Protocol/pro_upper/pro_upper.cpp')
     $suites = [ordered]@{
         arm = $arm + @('4_Task/tsk_motor_init/motor_init.cpp')
+        gripper = $gripper + @('4_Task/tsk_motor_init/motor_init.cpp')
+        lift = $lift + @('4_Task/tsk_motor_init/motor_init.cpp')
         chassis_swerve = @('3_Module/3swerve_chassis/tsk_chassis_resolve.cpp')
         chassis_task = $chassis
         u8_debug = $chassis
@@ -19,7 +23,7 @@ try {
         remote_receive_task = @('4_Task/tsk_remote/tsk_remote.cpp','1_Middleware/Protocol/pro_sbus/pro_sbus.cpp')
         vofa = @('2_Device/Plotter/Vofa/dvc_vofa.cpp')
         task_debug = $debug
-        task_control = $chassis + $debug + @('4_Task/tsk_config_and_callback/tsk_config_and_callback.cpp','4_Task/tsk_remote/tsk_remote.cpp','2_Device/BSP/Key/bsp_key.cpp','1_Middleware/Protocol/pro_sbus/pro_sbus.cpp','1_Middleware/Protocol/pro_upper/pro_upper.cpp','1_Middleware/Driver/UART/drv_uart.cpp')
+        task_control = $chassis + $lift + $debug + @('4_Task/tsk_config_and_callback/tsk_config_and_callback.cpp','4_Task/tsk_remote/tsk_remote.cpp','2_Device/BSP/Key/bsp_key.cpp','1_Middleware/Protocol/pro_sbus/pro_sbus.cpp','1_Middleware/Protocol/pro_upper/pro_upper.cpp','1_Middleware/Driver/UART/drv_uart.cpp')
         drv_uart = @('1_Middleware/Driver/UART/drv_uart.cpp')
         drv_can = @('1_Middleware/Driver/CAN/drv_can.cpp')
         motor_vesc = @('2_Device/Motor/Motor_VESC/dvc_motor_vesc.cpp')

@@ -29,13 +29,12 @@ Struct_UART_Manage_Object UART8_Manage_Object{};
 Struct_UART_Manage_Object UART9_Manage_Object{};
 Struct_UART_Manage_Object UART10_Manage_Object{};
 
-Class_Motor_DM_Normal DM_Chassis_LF;
-Class_Motor_DM_Normal DM_Chassis_RF;
+Class_Motor_DM_Normal DM_Chassis_F;
 Class_Motor_DM_Normal DM_Chassis_LB;
 Class_Motor_DM_Normal DM_Chassis_RB;
-Class_Motor_VESC VESC_Chassis_LF;
-Class_Motor_VESC VESC_Chassis_RF;
+Class_Motor_VESC VESC_Chassis_F;
 Class_Motor_VESC VESC_Chassis_LB;
+Class_Motor_VESC VESC_Chassis_RB;
 Struct_Chassis_Swerve_Diagnostic Chassis_Swerve_Diagnostic[Swerve_Wheel_Number]{};
 Class_SBUS_Receive SBUS_Receive;
 Struct_Remote_Chassis_Command Remote_Chassis_Command{};
@@ -71,13 +70,12 @@ void Reset_Test()
 {
     UART9_Manage_Object = {};
     UART9_Manage_Object.UART_Handler = &huart9;
-    DM_Chassis_LF.Get_Fake_State() = {};
-    DM_Chassis_RF.Get_Fake_State() = {};
+    DM_Chassis_F.Get_Fake_State() = {};
     DM_Chassis_LB.Get_Fake_State() = {};
     DM_Chassis_RB.Get_Fake_State() = {};
-    VESC_Chassis_LF.Get_Fake_State() = {};
-    VESC_Chassis_RF.Get_Fake_State() = {};
+    VESC_Chassis_F.Get_Fake_State() = {};
     VESC_Chassis_LB.Get_Fake_State() = {};
+    VESC_Chassis_RB.Get_Fake_State() = {};
     for (std::uint8_t i = 0U; i < Swerve_Wheel_Number; i++)
     {
         Chassis_Swerve_Diagnostic[i] = {};
@@ -152,7 +150,7 @@ void Read_Frame(float *channels)
 void Test_Debug_Emits_27_Channel_Frame_Every_10ms()
 {
     Reset_Test();
-    Configure_Wheel(VESC_Chassis_LF.Get_Fake_State(), DM_Chassis_LF.Get_Fake_State(), Chassis_Swerve_Diagnostic[Swerve_Wheel_F], 1.0f);
+    Configure_Wheel(VESC_Chassis_F.Get_Fake_State(), DM_Chassis_F.Get_Fake_State(), Chassis_Swerve_Diagnostic[Swerve_Wheel_F], 1.0f);
 
     Debug_Vofa_10ms_PeriodElapsedCallback();
     float channels[27]{};
@@ -183,7 +181,7 @@ void Test_Debug_Emits_27_Channel_Frame_Every_10ms()
     Assert_Near(channels[23], 120.0f);
     Assert_Near(channels[24], 2.0f);
     Assert_Near(channels[25], 3.0f);
-    Assert_Near(channels[26], static_cast<float>(VESC_Chassis_LF.Get_Control_Method()));
+    Assert_Near(channels[26], static_cast<float>(VESC_Chassis_F.Get_Control_Method()));
 
     Debug_Vofa_10ms_PeriodElapsedCallback();
     assert(Transmit_Count == 2);
@@ -192,11 +190,11 @@ void Test_Debug_Emits_27_Channel_Frame_Every_10ms()
 void Test_Debug_Uses_NaN_For_Invalid_Continuous_Feedback()
 {
     Reset_Test();
-    Configure_Wheel(VESC_Chassis_LF.Get_Fake_State(), DM_Chassis_LF.Get_Fake_State(), Chassis_Swerve_Diagnostic[Swerve_Wheel_F], 1.0f);
-    VESC_Chassis_LF.Get_Fake_State().status_1_valid = false;
-    VESC_Chassis_LF.Get_Fake_State().status_4_valid = false;
-    VESC_Chassis_LF.Get_Fake_State().status_5_valid = false;
-    DM_Chassis_LF.Get_Fake_State().status = Motor_DM_Status_DISABLE;
+    Configure_Wheel(VESC_Chassis_F.Get_Fake_State(), DM_Chassis_F.Get_Fake_State(), Chassis_Swerve_Diagnostic[Swerve_Wheel_F], 1.0f);
+    VESC_Chassis_F.Get_Fake_State().status_1_valid = false;
+    VESC_Chassis_F.Get_Fake_State().status_4_valid = false;
+    VESC_Chassis_F.Get_Fake_State().status_5_valid = false;
+    DM_Chassis_F.Get_Fake_State().status = Motor_DM_Status_DISABLE;
     Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Target_Enable = false;
     Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Homing_Status = Chassis_Swerve_Homing_Status_WAIT_FEEDBACK;
 
@@ -390,21 +388,21 @@ std::uint8_t UART_Transmit_Data(UART_HandleTypeDef *huart, std::uint8_t *data, c
 static void Test_Swerve_Print_Identifies_Missing_Rear_Feedback()
 {
     Reset_Test();
-    DM_Chassis_LF.Get_Fake_State().rx_update_count = 120U;
-    DM_Chassis_LF.Get_Fake_State().status = Motor_DM_Status_ENABLE;
-    DM_Chassis_LF.Get_Fake_State().control_status = Motor_DM_Control_Status_ENABLE;
+    DM_Chassis_F.Get_Fake_State().rx_update_count = 120U;
+    DM_Chassis_F.Get_Fake_State().status = Motor_DM_Status_ENABLE;
+    DM_Chassis_F.Get_Fake_State().control_status = Motor_DM_Control_Status_ENABLE;
     Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Steer_Homing_Status = Chassis_Swerve_Homing_Status_READY;
     Chassis_Swerve_Diagnostic[Swerve_Wheel_LB].Steer_Homing_Status = Chassis_Swerve_Homing_Status_WAIT_FEEDBACK;
     Chassis_Swerve_Diagnostic[Swerve_Wheel_RB].Steer_Homing_Status = Chassis_Swerve_Homing_Status_WAIT_FEEDBACK;
     Debug_UART10_Print_Swerve_Data();
     assert(UART10_Output.find("home=3,1,1 dm_rx=120,0,0 dm_on=1,0,0 dm_ctl=1,0,0 drive=0,0,0 wait_ms=0 stop=0\r\n") != std::string::npos);
-    assert(DM_Chassis_LF.Get_Fake_State().enter_count == 0);
-    assert(DM_Chassis_RF.Get_Fake_State().enter_count == 0);
-    assert(VESC_Chassis_LF.Get_Fake_State().control_omega == 0.0f);
+    assert(DM_Chassis_F.Get_Fake_State().enter_count == 0);
+    assert(DM_Chassis_LB.Get_Fake_State().enter_count == 0);
+    assert(VESC_Chassis_F.Get_Fake_State().control_omega == 0.0f);
 
     UART10_Busy = false; UART10_Output.clear();
-    DM_Chassis_RF.Get_Fake_State().rx_update_count = 0xffffffffU;
-    DM_Chassis_RF.Get_Fake_State().status = Motor_DM_Status_ENABLE;
+    DM_Chassis_LB.Get_Fake_State().rx_update_count = 0xffffffffU;
+    DM_Chassis_LB.Get_Fake_State().status = Motor_DM_Status_ENABLE;
     Debug_UART10_Print_Swerve_Data();
     assert(UART10_Output.find("dm_rx=120,4294967295,0 dm_on=1,1,0 dm_ctl=1,0,0 drive=0,0,0 wait_ms=0 stop=0\r\n") != std::string::npos);
     Chassis_Swerve_Diagnostic[Swerve_Wheel_F].Drive_Status = Chassis_Swerve_Drive_Status_WAIT_STOP;
@@ -421,7 +419,7 @@ int main()
     Reset_Test();
     Test_U8_Result.Status = U8_Test_Status_RUNNING;
     Test_U8_Result.Motor_Mask = 6U;
-    auto &test_vesc = VESC_Chassis_RF.Get_Fake_State();
+    auto &test_vesc = VESC_Chassis_LB.Get_Fake_State();
     test_vesc.status_1_valid = true;
     test_vesc.control_omega = 6.28318530718f;
     test_vesc.now_omega = 3.14159265359f;
@@ -449,14 +447,14 @@ int main()
     Reset_Test();
     static Class_Debug_Control debug;
     debug.Init();
-    Configure_Wheel(VESC_Chassis_RF.Get_Fake_State(), DM_Chassis_RF.Get_Fake_State(), Chassis_Swerve_Diagnostic[Swerve_Wheel_LB], 2.0f);
+    Configure_Wheel(VESC_Chassis_LB.Get_Fake_State(), DM_Chassis_LB.Get_Fake_State(), Chassis_Swerve_Diagnostic[Swerve_Wheel_LB], 2.0f);
     debug.Set_Swerve_Wheel(Swerve_Wheel_LB);
     debug.Vofa_TIM_10ms_PeriodElapsedCallback();
     float class_channels[27]{};
     Read_Frame(class_channels);
     Assert_Near(class_channels[0], 120.0f);
     Assert_Near(class_channels[8], 0.2f);
-    Configure_Wheel(VESC_Chassis_LB.Get_Fake_State(), DM_Chassis_LB.Get_Fake_State(), Chassis_Swerve_Diagnostic[Swerve_Wheel_RB], 3.0f);
+    Configure_Wheel(VESC_Chassis_RB.Get_Fake_State(), DM_Chassis_RB.Get_Fake_State(), Chassis_Swerve_Diagnostic[Swerve_Wheel_RB], 3.0f);
     debug.Set_Swerve_Wheel(Swerve_Wheel_RB);
     debug.Vofa_TIM_10ms_PeriodElapsedCallback();
     Read_Frame(class_channels);

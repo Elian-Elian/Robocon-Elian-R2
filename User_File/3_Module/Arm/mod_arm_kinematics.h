@@ -1,7 +1,7 @@
 /**
  * @file mod_arm_kinematics.h
  * @brief 大小臂平面运动学，肩轴为原点，Y向前、Z向上，坐标mm、角度rad。
- * @note 两臂均使用相对水平的绝对角；新版STEP为400/324mm，外部四杆等角传动。
+ * @note 两臂均使用相对水平的绝对角，外部四杆等角传动。臂长取自 2027R2美杜莎 总装的关节轴距。
  */
 #ifndef MOD_ARM_KINEMATICS_H
 #define MOD_ARM_KINEMATICS_H
@@ -16,8 +16,8 @@ class Class_Arm_Kinematics
 public:
     // 几何常量
 
-    static constexpr float Big_Length = 400.0f;   // 肩轴到肘轴，mm
-    static constexpr float Small_Length = 324.0f; // 肘轴到末端轴，mm
+    static constexpr float Big_Length = 450.0f;   // 肩轴到肘轴，mm
+    static constexpr float Small_Length = 349.0f; // 肘轴到腕轴，mm
 
     // 正逆运动学函数
 
